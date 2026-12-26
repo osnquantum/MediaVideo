@@ -14,14 +14,16 @@ jobs:
         include:
           - {os: windows-latest, python: "3.12"}
           - {os: macos-latest, python: "3.12"}
-          - {os: ubuntu-latest, python: "3.9"}
+          - {os: ubuntu-latest, python: "3.9", image: "python:3.9"}
     runs-on: ${{ matrix.os }}
+    container: ${{ matrix.image }}
     timeout-minutes: 25
     env:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: ${{ !matrix.image }}
         with:
           python-version: ${{ matrix.python }}
       - name: Start it the way a person does
@@ -29,7 +31,7 @@ jobs:
         run: |
           python run.py --no-browser --port 8799 > start.log 2>&1 &
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:8799/api/state > /dev/null && break; sleep 2; done
-          cat start.log
+          echo "Ready after $SECONDS seconds"; cat start.log
           curl -sf http://127.0.0.1:8799/ | grep -q MediaVideo
       - name: Test everything
         shell: bash

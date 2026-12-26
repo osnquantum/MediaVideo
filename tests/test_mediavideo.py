@@ -39,7 +39,7 @@ class Base(unittest.TestCase):
         if not hasattr(Base, "url"):
             Base.thread = threading.Thread(target=server.serve, args=(0, on_ready), daemon=True)
             Base.thread.start()
-            ready.wait(30)
+            assert ready.wait(120), "MediaVideo did not start"
             v = TMP / "raw भिडियो 1.mp4"
             util.run(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=7", "-f", "lavfi", "-i", "sine=frequency=330:duration=7",
                       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", v])

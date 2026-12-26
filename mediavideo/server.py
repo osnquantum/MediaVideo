@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import shutil
+import socketserver
 import sys
 import threading
 import time
@@ -379,6 +380,11 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = not sys.platform.startswith("win")
+
+    def server_bind(self):
+        # the normal way also looks up this computer's network name, which can take half a minute on a Mac
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def serve(port=8765, on_ready=None):
