@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import threading
 from pathlib import Path
 
@@ -108,27 +109,64 @@ class Cancelled(Exception):
     pass
 
 
+STALL = 90          # seconds without any progress before FFmpeg counts as stuck
+
+
+class Stuck(Exception):
+    pass
+
+
+def command(args):
+    return [ffmpeg(), "-y", "-v", "error", "-nostdin", "-progress", "pipe:1", "-nostats"] + [str(a) for a in args]
+
+
 def run_progress(args, total, job=None, lo=0.0, hi=1.0):
-    """Run FFmpeg and report progress to a job. A cancelled job stops FFmpeg at once."""
-    cmd = [ffmpeg(), "-y", "-v", "error", "-nostdin", "-progress", "pipe:1", "-nostats"] + [str(a) for a in args]
+    """Run FFmpeg and report progress to a job. A cancelled job stops FFmpeg at once.
+
+    Now and then FFmpeg stops moving halfway, seen on Windows with version 9. It never recovers from that, but the same work succeeds the next time."""
+    for attempt in range(3):
+        try:
+            return _run_progress(command(args), total, job, lo, hi)
+        except Stuck:
+            print(f"FFmpeg did not move for {STALL} seconds. Starting this step again.", flush=True)
+            if job:
+                job.progress = lo
+    raise RuntimeError("Making this video got stuck three times. Restart the computer and try again.")
+
+
+def _run_progress(cmd, total, job, lo, hi):
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
                          creationflags=NOWIN)
     if job:
         job.proc = p
-    tail = []
+    tail, seen, over, stuck = [], [time.time(), -1], threading.Event(), []
+
+    def watch():
+        while not over.wait(min(2, STALL / 4)):
+            # at the end FFmpeg rewrites the file, which takes long for a big video on a slow disk
+            if time.time() - seen[0] > (STALL if not total or seen[1] < total * 0.97 else STALL * 10):
+                stuck.append(True)
+                p.kill()
+                return
+    threading.Thread(target=watch, daemon=True).start()
     for line in p.stdout:
         line = line.strip()
         m = re.match(r"out_time_(?:us|ms)=(\d+)", line)
+        if m and int(m[1]) / 1e6 > seen[1]:
+            seen[:] = [time.time(), int(m[1]) / 1e6]
         if m and total and job:
             job.progress = lo + (hi - lo) * min(1.0, int(m[1]) / 1e6 / total)
         elif line and not re.match(r"^[A-Za-z_0-9]+=", line):
             tail.append(line)
     p.stdout.close()
     p.wait()
+    over.set()
     if job:
         job.proc = None
         if job.cancelled:
             raise Cancelled()
+    if stuck and p.returncode:
+        raise Stuck()
     if p.returncode:
         raise RuntimeError(" ".join(tail[-4:]) or "FFmpeg failed")
 

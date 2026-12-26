@@ -55,7 +55,7 @@ jobs:
           foreach ($i in 1..90) { try { $r = Invoke-RestMethod http://127.0.0.1:8801/api/state; break } catch { Start-Sleep 2 } }
           if (-not $r.version) { throw "MediaVideo did not start" }
           "Installed and running: $($r.version)"
-          foreach ($id in 'Git.Git', 'Python.Python.3.12', 'Google.GoogleDrive') { if (Get-Command winget -ErrorAction SilentlyContinue) { winget show -e --id $id --accept-source-agreements | Select-Object -First 3 } else { "winget is not on this machine: $id not checked" } }
+          foreach ($id in 'Git.Git', 'Python.Python.3.12', 'Google.GoogleDrive') { if (Get-Command winget -ErrorAction SilentlyContinue) { winget show -e --id $id --accept-source-agreements | Select-String 'Found|No package' } else { "winget is not on this machine: $id not checked" } }
           exit 0
       - name: Test everything
         shell: bash

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unittest
 import urllib.error
 import urllib.request
@@ -25,6 +26,15 @@ def wait(job, seconds=240):
     end = time.time() + seconds
     while job.state in ("waiting", "working") and time.time() < end:
         time.sleep(0.1)
+    if job.state in ("waiting", "working"):              # say what it was doing, so a slow machine and a stuck video can be told apart
+        print(f"\nSTUCK: {job.title} | {job.state} | {job.note} | {job.progress:.2f} | after {time.time() - job.created:.0f} s", flush=True)
+        for t in sys._current_frames().values():
+            print("".join(traceback.format_stack(t)[-4:]), flush=True)
+        if sys.platform.startswith("win"):
+            for _ in range(2):
+                subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process | Sort-Object CPU -Descending | Select-Object -First 12 Id,ProcessName,CPU,StartTime | Format-Table | Out-String -Width 200; "
+                                "Get-CimInstance Win32_Process -Filter \"Name like 'ffmpeg%'\" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(1500, $_.CommandLine.Length)) }"])
+                time.sleep(5)
     return job
 
 
@@ -286,6 +296,24 @@ class TwoComputers(Base):
         j = wait(self.app.jobs.items[self.post("/api/x/share/now")["job"]])
         self.assertEqual(j.state, "failed")
         self.assertFalse(gone.parent.exists())
+
+
+class Stuck(Base):
+    def test_a_stuck_ffmpeg_is_started_again(self):
+        real, calls = util.command, []
+
+        def fake(args):
+            calls.append(1)
+            if len(calls) == 1:                                                   # halfway, still talking, but not moving any more
+                return [sys.executable, "-u", "-c", "import time\nwhile True: print('out_time_us=500000', flush=True); time.sleep(0.1)"]
+            return real(args)
+        util.command, util.STALL = fake, 3
+        try:
+            util.run_progress(["-f", "lavfi", "-i", "testsrc2=duration=1", TMP / "again.mp4"], 1)
+        finally:
+            util.command, util.STALL = real, 90
+        self.assertEqual(len(calls), 2)
+        self.assertGreater(util.probe(TMP / "again.mp4")["dur"], 0.9)
 
 
 class Parts(Base):
