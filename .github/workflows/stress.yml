@@ -3,7 +3,7 @@ on: {push: {branches: [windows-check]}}
 permissions: {contents: read}
 jobs:
   stress:
-    strategy: {fail-fast: false, matrix: {kind: [now, finite, silent], copy: [1, 2]}}
+    strategy: {fail-fast: false, matrix: {kind: [fixed], copy: [1, 2, 3, 4, 5, 6]}}
     runs-on: windows-latest
     timeout-minutes: 25
     env: {PYTHONUTF8: "1"}

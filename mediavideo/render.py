@@ -368,7 +368,7 @@ def render(p, lib, out_path, job=None, quality="normal", lo=0.0, hi=1.0):
             groups["music" if track == "music" else "speech"].append(f"[s{len(groups['speech']) + len(groups['music'])}]")
 
     def mixdown(names, label):
-        fc.append(f"{''.join(names)}amix=inputs={len(names)}:duration=longest:normalize=0,apad,atrim=0:{total:.3f}[{label}]")
+        fc.append(f"{''.join(names)}amix=inputs={len(names)}:duration=longest:normalize=0,apad=whole_dur={total:.3f},atrim=0:{total:.3f}[{label}]")
 
     snd = p.get("sound") or {}
     if groups["speech"]:

@@ -298,6 +298,24 @@ class TwoComputers(Base):
         self.assertFalse(gone.parent.exists())
 
 
+class Stuck(Base):
+    def test_a_stuck_ffmpeg_is_started_again(self):
+        real, calls = util.command, []
+
+        def fake(args):
+            calls.append(1)
+            if len(calls) == 1:                                                   # halfway, still talking, but not moving any more
+                return [sys.executable, "-u", "-c", "import time\nwhile True: print('out_time_us=500000', flush=True); time.sleep(0.1)"]
+            return real(args)
+        util.command, util.STALL = fake, 3
+        try:
+            util.run_progress(["-f", "lavfi", "-i", "testsrc2=duration=1", TMP / "again.mp4"], 1)
+        finally:
+            util.command, util.STALL = real, 90
+        self.assertEqual(len(calls), 2)
+        self.assertGreater(util.probe(TMP / "again.mp4")["dur"], 0.9)
+
+
 class Parts(Base):
     def test_parts_play_fit_and_join(self):
         src, d = TMP / "long.mp4", TMP / "parts"
