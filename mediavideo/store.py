@@ -156,10 +156,15 @@ class Library:
         return {"media": mid}
 
 
+class Changed(RuntimeError):
+    pass
+
+
 class Projects:
     def __init__(self):
         self.dir = data_dir() / "projects"
         self.lock = threading.RLock()
+        self.touched = {}           # projects changed by something other than the open page
 
     def _file(self, pid):
         if not ID_RE.match(pid or ""):
@@ -174,10 +179,17 @@ class Projects:
         p.update(extra)
         return self.save(p)
 
-    def save(self, p):
+    def save(self, p, checked=False, outside=False):
         with self.lock:
             f = self._file(p["id"])
+            now = read_json(f, None)
+            # someone else (for example Claude) changed this project after the page loaded it: never overwrite that silently
+            if checked and now and now.get("rev", 0) != p.get("rev", 0):
+                raise Changed("This project was changed somewhere else.")
+            p["rev"] = (now or p).get("rev", 0) + 1
             p["updated"] = time.time()
+            if outside:
+                self.touched[p["id"]] = p["rev"]
             write_json(f, p)
         return p
 

@@ -50,6 +50,7 @@ export const fill = (el, ...kids) => el.replaceChildren(...flat(kids));
 const I = {
   media: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/>', text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
   fx: '<path d="M4 20 15 9M13 5l1-2 1 2 2 1-2 1-1 2-1-2-2-1zM19 12l.7-1.500.7 1.500 1.500.7-1.500.7-.7 1.500-.7-1.500-1.500-.7z"/>', wand: '<path d="m4 20 11-11M14 4v3M12.500 5.500h3M19 9v3M17.500 10.500h3M19 3v2M18 4h2"/>',
+  check: '<path d="M12 3l7 3v6c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.700-5.700L12 7M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.700 5.700L12 17"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   badge: '<path d="M4 4h16v10H4zM4 20c5-4 10 2 16-2"/>', folder: '<path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>', puzzle: '<path d="M9 4a2 2 0 1 1 4 0v2h4a1 1 0 0 1 1 1v4h1a2 2 0 1 1 0 4h-1v4a1 1 0 0 1-1 1h-4v-1a2 2 0 1 0-4 0v1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4z"/>',
   play: '<path d="M7 4v16l13-8z" fill="currentColor"/>', pause: '<path d="M8 5v14M16 5v14" stroke-width="3.500"/>', back: '<path d="M6 5v14M19 5 9 12l10 7z"/>', undo: '<path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>', redo: '<path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>',

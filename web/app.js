@@ -64,6 +64,7 @@ class App {
         }
         this.seen = new Map(d.jobs.map(j => [j.id, j.state]));
         if (need || (this.state && d.revision !== this.state.revision)) { await this.refresh(); this.redraw(); }
+        if (this.project && d.touched?.[this.project.id] > (this.project.rev || 0) && !this.saving) await this.takeOver();
         this.drawJobs();
       } catch { if (!this.lost) { this.lost = h('div.toast.bad', 'MediaVideo stopped running on this computer. Start it again; this page will continue by itself.'); document.getElementById('toasts').append(this.lost); } }
       await new Promise(r => setTimeout(r, this.jobs.some(j => ['waiting', 'working'].includes(j.state)) ? 600 : 2500));
@@ -107,8 +108,18 @@ class App {
   }
   save() {
     clearTimeout(this.timer); if (!this.project || !this.dirty) return Promise.resolve();
-    const sent = JSON.stringify(this.project); this.dirty = false; this.saveNote('Saving');
-    return call('project.save', {project: JSON.parse(sent)}).then(() => this.saveNote(this.dirty ? '' : 'Saved')).catch(e => { this.dirty = true; this.saveNote('Not saved'); toast(e.message, true); this.timer = setTimeout(() => this.save(), 5000); });
+    const sent = JSON.stringify(this.project); this.dirty = false; this.saving = true; this.saveNote('Saving');
+    return call('project.save', {project: JSON.parse(sent)}).then(r => { if (r.changed) return this.takeOver(); if (this.project) this.project.rev = r.rev; this.saveNote(this.dirty ? '' : 'Saved'); }).catch(e => { this.dirty = true; this.saveNote('Not saved'); toast(e.message, true); this.timer = setTimeout(() => this.save(), 5000); }).finally(() => { this.saving = false; });
+  }
+  // Claude (or another window) changed the open project: show the new version, and keep the old one one Undo away
+  async takeOver() {
+    const id = this.project?.id; if (!id || this.taking) return; this.taking = true;
+    try {
+      const p = await call('project.get', {id}); if (this.project?.id !== id || p.rev === this.project.rev) return;
+      const before = JSON.stringify(this.project); await this.refresh(); p.tracks ||= {}; clearTimeout(this.timer); this.dirty = false;
+      if (this.past[this.past.length - 1] !== before) this.past.push(before); this.project = p; this.past.push(JSON.stringify(p)); this.future = [];
+      this.selected = new Set([...this.selected].filter(i => this.clip(i))); this.preview.fit(); this.redraw(); this.saveNote('Saved'); toast('Claude changed this video. Press Undo to go back.', false, 7000);
+    } finally { this.taking = false; }
   }
   saveNote(t) { if (this.note) this.note.textContent = t; }
 
@@ -140,7 +151,7 @@ class App {
   touch() { this.dirty = true; this.saveNote('Changed'); clearTimeout(this.timer); this.timer = setTimeout(() => this.save(), 900); }
   step(dir) {
     const [from, to] = dir < 0 ? [this.past, this.future] : [this.future, this.past]; if (from.length < (dir < 0 ? 2 : 1)) return;
-    to.push(from.pop()); const p = JSON.parse(this.past[this.past.length - 1]); this.project = p; this.selected = new Set([...this.selected].filter(i => this.clip(i))); this.preview.fit(); this.touch(); this.redraw();
+    to.push(from.pop()); const p = JSON.parse(this.past[this.past.length - 1]); p.rev = this.project.rev; this.project = p; this.selected = new Set([...this.selected].filter(i => this.clip(i))); this.preview.fit(); this.touch(); this.redraw();
   }
   redraw(keepInspector) { if (!this.project) return; this.timeline.draw(); this.preview.playing || this.preview.draw(); this.drawTop?.(); if (!keepInspector) this.panelInspector(); if (this.panelId === 'media') this.show('media', true); this.onTime(this.preview.t); }
   pick(id, add) {

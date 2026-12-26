@@ -32,6 +32,7 @@ On GitHub choose **Code > Download ZIP**, unzip it and start it the same way. Th
 | **Brand** | Logo on every frame, matching opening and closing frames, post text |
 | **Links** | Bring in a file from Google Drive, Dropbox or a direct link, and keep your own list of links |
 | **Watch folder** | New videos in `1_Raw_Upload` become finished promos in `2_Ready_to_Post` |
+| **Final check** | Finds text that is too short, too low or covered, black gaps, dark clips, cut voice lines and wrong loudness. Claude Desktop can do the final touch-up. |
 | **Make video** | 9:16, 1:1, 16:9 or 4:5, with cover picture and post text |
 
 ### Keys
@@ -39,6 +40,19 @@ Space: play. S: split. Delete: remove. Ctrl or Cmd with Z, C, V, D: undo, copy, 
 
 ### What needs the internet
 Making a new voice line, bringing in a link, and updates. Everything else works offline.
+
+## Claude does the final touch-up
+Claude Desktop can check a video, look at it, correct it and make the finished file. MediaVideo does all the video work on your computer.
+
+1. Quit Claude Desktop completely.
+2. In MediaVideo open **Final check** and press **Connect Claude Desktop**.
+3. Open Claude Desktop and write, for example: *Do the final touch-up of my newest MediaVideo project.*
+
+Claude asks before it uses a tool the first time. Every change shows up in the open editor at once and can be undone. Under **What Claude may do** you can switch off changes or making videos.
+
+**Privacy:** the video files and the sound stay on your computer. Still pictures from the video, captions and project details are sent to Claude so that it can look at them. Only use it for videos where the people in them agreed to this.
+
+The connector is `claude_connector.py`, a small local MCP server without extra parts. It only talks to MediaVideo on the same computer.
 
 ## Updates
 Open **Features & updates > Check for updates > Update now**. If only features changed, they are in use at once. If the program itself changed, it restarts by itself and the page continues. Your projects, videos and settings are kept in a separate folder (`MediaVideo` in your user folder) and are never touched.
@@ -68,6 +82,7 @@ A feature's Python code can do anything on your computer, so only add features y
 ```
 run.py               starts everything, installs parts into .venv
 mediavideo/          engine: server, library, render, text, features, updater
+claude_connector.py  what Claude Desktop starts (local MCP server)
 features/            built-in features
 web/                 the editor (no build step)
 tests/               python -m unittest -v tests.test_mediavideo

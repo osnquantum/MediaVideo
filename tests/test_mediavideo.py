@@ -152,6 +152,109 @@ class GoogleAccounts(Base):
             self.app.settings.update("feature.watch", {"folder": before})
 
 
+class ClaudeConnector(Base):
+    """Talks to claude_connector.py exactly the way Claude Desktop does."""
+
+    def setUp(self):
+        vid = self.video["id"]
+        self.p = self.app.projects.new("Touch-up भिडियो", "9:16", clips=[
+            {"id": "a", "track": "video", "media": vid, "start": 0, "dur": 2, "in": 0, "fit": "blur"},
+            {"id": "b", "track": "video", "media": vid, "start": 2, "dur": 2, "in": 2, "fit": "blur"},
+            {"id": "t1", "track": "text", "text": "यो *ग्लो* फेसियल एकदमै राम्रो छ है सबैलाई", "start": 0.2, "dur": 0.7, "ypos": 93},
+            {"id": "t2", "track": "text", "text": "दोस्रो", "start": 2.2, "dur": 1.5, "ypos": 50}])
+        env = dict(os.environ)
+        self.mcp = subprocess.Popen([sys.executable, str(ROOT / "claude_connector.py")], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True, encoding="utf-8")
+        self.n = 0
+        r = self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}})
+        self.assertEqual(r["protocolVersion"], "2025-06-18")
+        self.mcp.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+
+    def tearDown(self):
+        self.mcp.stdin.close()
+        self.mcp.wait(20)
+        self.mcp.stdout.close()
+
+    def rpc(self, method, params=None):
+        self.n += 1
+        self.mcp.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params or {}}) + "\n")
+        self.mcp.stdin.flush()
+        r = json.loads(self.mcp.stdout.readline())
+        self.assertEqual(r["id"], self.n)
+        return r["result"]
+
+    def tool(self, name, error=False, **a):
+        r = self.rpc("tools/call", {"name": name, "arguments": a})
+        self.assertEqual(r["isError"], error, r["content"])
+        return r["content"]
+
+    def test_touch_up_from_start_to_finish(self):
+        names = {t["name"] for t in self.rpc("tools/list")["tools"]}
+        self.assertEqual(len(names), 8)
+        self.assertEqual(self.rpc("prompts/get", {"name": "final_touch_up"})["messages"][0]["role"], "user")
+        pid = self.p["id"]
+        self.assertIn(pid, self.tool("list_projects")[0]["text"])
+        found = self.tool("check_video", project=pid)[0]["text"]
+        self.assertIn("too low", found)
+        self.assertIn("words need about", found)
+        pics = self.tool("look_at_video", project=pid, times=[0.5, 2.5])
+        self.assertEqual([c["type"] for c in pics], ["text", "image"])
+        self.assertTrue(pics[1]["data"].startswith("/9j/"))
+        # one wrong change stops all of them
+        bad = self.tool("change_video", True, project=pid, changes=[{"do": "set", "clip": "t1", "values": {"ypos": 60}}, {"do": "set", "clip": "t1", "values": {"media": "/etc/passwd"}}])
+        self.assertIn("Nothing was changed", bad[0]["text"])
+        self.assertEqual(self.app.projects.get(pid)["clips"][2]["ypos"], 93)
+        self.tool("change_video", project=pid, changes=[{"do": "set", "clip": "a", "values": {"dur": 3, "look": "bright"}}, {"do": "set", "clip": "t1", "values": {"ypos": 66, "dur": 2.7}},
+                                                         {"do": "add_frame", "frame": "close"}, {"do": "project", "values": {"post_text": "नमस्ते"}}])
+        p = {c["id"]: c for c in self.app.projects.get(pid)["clips"]}
+        self.assertEqual((p["b"]["start"], p["t2"]["start"]), (3, 3.2))              # the text followed its clip
+        found = self.tool("check_video", project=pid)[0]["text"]
+        self.assertNotIn("too low", found)
+        self.assertNotIn("closing frame with", found)
+        self.tool("undo_change", project=pid)
+        self.assertEqual(self.app.projects.get(pid)["clips"][0]["dur"], 2)
+        self.assertIn(".mp4", self.tool("make_video", project=pid)[0]["text"])
+
+    def test_page_and_claude_do_not_overwrite_each_other(self):
+        page = self.post("/api/project.get", {"id": self.p["id"]})
+        self.tool("change_video", project=page["id"], changes=[{"do": "remove", "clip": "t2"}])
+        self.assertIn(page["id"], json.loads(urllib.request.urlopen(self.url + "/api/jobs").read())["touched"])
+        self.assertEqual(self.post("/api/project.save", {"project": page}), {"changed": True})
+        self.assertEqual(len(self.app.projects.get(page["id"])["clips"]), 3)
+
+    def test_person_can_switch_it_off(self):
+        self.post("/api/feature.settings", {"id": "claude", "values": {"edit": False, "make": False}})
+        try:
+            self.assertIn("switched off", self.tool("change_video", True, project=self.p["id"], changes=[{"do": "remove", "clip": "t2"}])[0]["text"])
+            self.assertIn("switched off", self.tool("make_video", True, project=self.p["id"])[0]["text"])
+        finally:
+            self.post("/api/feature.settings", {"id": "claude", "values": {"edit": True, "make": True}})
+
+    def test_connect_button_keeps_other_connectors(self):
+        home = TMP / "claude_home"
+        old = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA")}
+        os.environ.update(HOME=str(home), USERPROFILE=str(home), APPDATA=str(home / "Roaming"), LOCALAPPDATA=str(home / "Local"))
+        try:
+            home.mkdir()
+            with self.assertRaises(urllib.error.HTTPError):                       # Claude Desktop is not installed
+                self.post("/api/x/claude/connect")
+            f = sys.modules["mediavideo_feature_claude"].config_files()[0]
+            f.parent.mkdir(parents=True)
+            f.write_text('{"mcpServers": {"other": {"command": "x"}}, "theme": "dark"}', encoding="utf-8")
+            self.assertTrue(self.post("/api/x/claude/connect")["current"])
+            cfg = json.loads(f.read_text(encoding="utf-8"))
+            self.assertEqual((set(cfg["mcpServers"]), cfg["theme"]), ({"other", "mediavideo"}, "dark"))
+            self.assertTrue(Path(cfg["mcpServers"]["mediavideo"]["args"][0]).exists())
+            self.post("/api/x/claude/disconnect")
+            self.assertEqual(set(json.loads(f.read_text(encoding="utf-8"))["mcpServers"]), {"other"})
+            f.write_text("{broken", encoding="utf-8")
+            with self.assertRaises(urllib.error.HTTPError):
+                self.post("/api/x/claude/connect")
+            self.assertEqual(f.read_text(encoding="utf-8"), "{broken")
+        finally:
+            for k, x in old.items():
+                os.environ.pop(k, None) if x is None else os.environ.__setitem__(k, x)
+
+
 class Web(Base):
     def test_page_and_ranges(self):
         with urllib.request.urlopen(self.url) as r:

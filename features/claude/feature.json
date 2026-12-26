@@ -1,0 +1,6 @@
+{"name": "Final check", "version": "1.0", "order": 60, "icon": "check",
+ "description": "Checks the video before you post it, and lets Claude Desktop do the final touch-up on this computer.",
+ "settings": [
+  {"key": "edit", "label": "Claude may change projects", "type": "bool", "default": true, "help": "Off: Claude can only look and give advice. Every change can be undone."},
+  {"key": "make", "label": "Claude may make the finished video", "type": "bool", "default": true}
+ ]}

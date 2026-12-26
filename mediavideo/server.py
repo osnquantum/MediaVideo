@@ -19,9 +19,9 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import __version__, oldapp, render, updater
 from .features import Features
 from .jobs import Jobs
-from .store import FORMATS, Library, Projects, Settings, new_id
+from .store import FORMATS, Changed, Library, Projects, Settings, new_id
 from .text import STYLE, caption_png
-from .util import ROOT, Cancelled, data_dir, num, open_path, safe_name
+from .util import ROOT, Cancelled, data_dir, num, open_path, safe_name, write_json
 
 TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8", ".mp4": "video/mp4", ".mov": "video/quicktime",
          ".m4a": "audio/mp4", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
@@ -101,7 +101,10 @@ class App:
         p = b["project"]
         if not isinstance(p.get("clips"), list) or len(p["clips"]) > 600:
             raise ValueError("This project could not be saved.")
-        return {"updated": self.projects.save(p)["updated"]}
+        try:
+            return {"rev": self.projects.save(p, checked=True)["rev"]}
+        except Changed:
+            return {"changed": True}
 
     def do_project_copy(self, b):
         p = self.projects.get(b["id"])
@@ -316,7 +319,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/state":
             return self._send(200, app.state())
         if u.path == "/api/jobs":
-            return self._send(200, {"jobs": app.jobs.views(), "revision": app.features.revision, "boot": app.token[:6]})
+            return self._send(200, {"jobs": app.jobs.views(), "revision": app.features.revision, "boot": app.token[:6],
+                                    "touched": app.projects.touched})
         self._send(404, {"error": "Not found"})
 
     def _webv(self):
@@ -405,6 +409,9 @@ def serve(port=8765, on_ready=None):
     for old in (data_dir() / "tmp").iterdir():
         if time.time() - old.stat().st_mtime > 86400:
             shutil.rmtree(old, ignore_errors=True) if old.is_dir() else old.unlink(missing_ok=True)
+    # how the Claude connector on this computer finds this server; only this user can read it
+    here = data_dir() / "connection.json"
+    write_json(here, {"url": url, "token": app.token, "pid": os.getpid()}, private=True)
     if on_ready:
         on_ready(url, app)
     try:
@@ -412,4 +419,9 @@ def serve(port=8765, on_ready=None):
     except KeyboardInterrupt:
         pass
     httpd.server_close()
+    try:
+        if json.loads(here.read_text(encoding="utf-8")).get("token") == app.token:
+            here.unlink()
+    except (OSError, ValueError):
+        pass
     return app.exit_code
