@@ -129,6 +129,45 @@ class Video(Base):
             self.post("/api/x/watch/add", {"name": "../../secret.mp4"})
 
 
+class ThroughDrive(Base):
+    def setUp(self):
+        self.base = TMP / f"drive_{time.time_ns()}" / "Mayas Auto"
+        (self.base / "1_Raw_Upload").mkdir(parents=True)
+        self.post("/api/feature.settings", {"id": "watch", "values": {"folder": str(self.base)}})
+
+    def test_small_copies_and_finished_videos_are_not_made_again(self):
+        raw = self.base / "1_Raw_Upload"
+        for name in ("Claude_Compressed/x/parts/part_000.mp4", "new.mp4", "Folder/done.mp4"):
+            (raw / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(self.video["path"], raw / name)
+        s = (raw / "Folder" / "done.mp4").stat()
+        (self.base / "_processed.json").write_text(json.dumps({f"Folder\\done.mp4|{s.st_size}|{int(s.st_mtime)}": {"status": "done"}}), encoding="utf-8")   # written on Windows
+        v = self.post("/api/x/watch/view")
+        self.assertEqual({r["name"].replace("\\", "/"): r["new"] for r in v["raw"]}, {"new.mp4": True, "Folder/done.mp4": False})
+
+    def test_check_through_drive_and_back(self):
+        frame = self.app.features.active["brand"].services["brand.frame"]("open", "9:16")
+        p = self.app.projects.new("मेरो promo", "9:16", clips=[
+            {"id": "f", "track": "video", "media": frame["id"], "start": 0, "dur": 1.8, "noLogo": True},
+            {"id": "a", "track": "video", "media": self.video["id"], "start": 1.8, "dur": 2, "in": 0, "fit": "blur"},
+            {"id": "t", "track": "text", "text": "नयाँ आयो!", "start": 2, "dur": 1.6, "ypos": 95}])
+        self.assertAlmostEqual(render.cover_time(p), 2.7, delta=0.01)          # never the logo frame
+        job = wait(self.app.jobs.items[self.post("/api/export", {"id": p["id"], "quality": "draft"})["job"]])
+        self.assertEqual(job.state, "done", job.error)
+        self.assertEqual(len(list((self.base / "2_Ready_to_Post").glob("*.mp4"))), 1)
+        d = next((self.base / "3_For_Claude_Review").iterdir())
+        info = json.loads((d / "project.json").read_text(encoding="utf-8"))
+        self.assertTrue(any("too low" in f["text"] for f in info["check"]))
+        self.assertLess((d / "check_video.mp4").stat().st_size, 9_500_000)
+        self.assertIsNone(self.post("/api/x/claude/inbox", {"id": p["id"]})["waiting"])
+        (d / "claude_changes.json").write_text(json.dumps({"project": p["id"], "rev": info["rev"], "note": "Text higher", "changes": [{"do": "set", "clip": "t", "values": {"ypos": 66}}]}), encoding="utf-8")
+        self.assertEqual(self.post("/api/x/claude/inbox", {"id": p["id"]})["waiting"], {"count": 1, "note": "Text higher", "older": False})
+        self.assertEqual(self.app.projects.get(p["id"])["clips"][2]["ypos"], 95)     # nothing changes before the person says so
+        self.post("/api/x/claude/use", {"id": p["id"]})
+        self.assertEqual(self.app.projects.get(p["id"])["clips"][2]["ypos"], 66)
+        self.assertIsNone(self.post("/api/x/claude/inbox", {"id": p["id"]})["waiting"])
+
+
 class GoogleAccounts(Base):
     def test_choose_between_two_accounts(self):
         home = TMP / "home"

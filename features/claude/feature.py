@@ -7,13 +7,14 @@ import json
 import os
 import shutil
 import sys
+import threading
 import time
 from pathlib import Path
 
 from mediavideo import render
 from mediavideo.store import new_id
 from mediavideo.text import STYLE, strip_tags
-from mediavideo.util import ROOT, data_dir, num, read_json, run, write_json
+from mediavideo.util import ROOT, data_dir, num, read_json, run, run_progress, safe_name, write_json
 
 NAME = "mediavideo"
 VISUAL = {"scale": (10, 400), "x": (-100, 100), "y": (-100, 100), "opacity": (0, 100), "gamma": (50, 200), "bright": (-40, 40), "contrast": (50, 160), "sat": (0, 200),
@@ -256,8 +257,8 @@ def register(api):
                         c["start"] = round(max(0, c["start"] + now[k]["start"] - s), 3)
                     break
 
-    def edit(b):
-        if not api.settings()["edit"]:
+    def edit(b, by_person=False):
+        if not by_person and not api.settings()["edit"]:
             raise RuntimeError("Changing projects is switched off in MediaVideo (Final check > Settings).")
         with app.projects.lock:
             p = app.projects.get(b["id"])
@@ -338,6 +339,96 @@ def register(api):
         p = app.projects.get(b["id"])
         return {"job": app.export(p, "best" if b.get("quality") == "best" else "normal").id}
 
-    for name, fn in (("check", check), ("look", look), ("sheet", sheet), ("describe", describe), ("edit", edit), ("undo", undo), ("make", make)):
+    # ---------- checking through Google Drive: MediaVideo puts a small copy there, Claude puts its corrections beside it ----------
+    def review_folder(p):
+        get = api.use("watch.folders")
+        if not get:
+            raise RuntimeError("Switch on the Watch folder feature first.")
+        return get()["review"] / f"{safe_name(p['name'])}_{p['id'][-4:]}"
+
+    def pack_for_drive(p, video, job):
+        d = review_folder(p)
+        d.mkdir(parents=True, exist_ok=True)
+        dur = max(1.0, render.project_end(p))
+        rate = int(min(1500, 8.0e6 * 8 / dur / 1000 - 100))                 # stays under the 10 MB that Claude can open from Drive
+        tmp = data_dir() / "tmp" / f"drive_{job.id}.mp4"
+        try:
+            job.step("Small copy for the check")
+            run_progress(["-i", video, "-vf", "scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)'", "-c:v", "libx264", "-preset", "veryfast", "-b:v", f"{rate}k",
+                          "-maxrate", f"{rate}k", "-bufsize", f"{rate * 2}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp], dur, None)
+            job.step("Checking the video")
+            found = chk.plan_checks(p, app.lib)
+            more, facts = chk.finished_checks(p, app.lib, video)
+            for old in d.glob("claude_changes*.json"):                      # corrections for an earlier version
+                old.replace(d / f"old_{int(time.time())}_{old.name}")
+            shutil.copyfile(tmp, d / "check_video.mp4")
+            info = dict(describe({"id": p["id"]}), rev=p.get("rev", 0), check=found + more, facts=facts, made=time.strftime("%Y-%m-%d %H:%M"),
+                        how_to_answer={"file": "claude_changes.json in this folder", "content": {"project": p["id"], "note": "what and why, in plain words",
+                                                                                                 "changes": [{"do": "set", "clip": "<id>", "values": {}}]}})
+            (d / "project.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+        finally:
+            tmp.unlink(missing_ok=True)
+        return d
+
+    def after_export(p, out, job):
+        if api.settings()["drive"] and api.use("watch.folders"):
+            try:
+                review_folder(p)
+            except RuntimeError:
+                return                                                       # no Drive folder on this computer
+            pack_for_drive(p, out, job)
+
+    def send(b):
+        p = app.projects.get(b["id"])
+
+        def work(job):
+            d = pack_for_drive(p, test_video(p, job, 0, 0.8), job)
+            return {"folder": d.name}
+        return {"job": api.job("Send to Google Drive", work, "heavy").id}
+
+    def waiting(p):
+        """Corrections from Claude that are waiting in Drive for this project."""
+        try:
+            f = review_folder(p) / "claude_changes.json"
+            d = read_json(f, None) if f.exists() else None
+        except (OSError, RuntimeError):
+            return None, None
+        if not isinstance(d, dict) or d.get("project") != p["id"] or not isinstance(d.get("changes"), list) or not d["changes"]:
+            return None, None
+        return f, d
+
+    def inbox(b):
+        p = app.projects.get(b["id"])
+        _, d = waiting(p)
+        return {"waiting": d and {"count": len(d["changes"]), "note": str(d.get("note") or "")[:2000], "older": d.get("rev") not in (None, p.get("rev", 0))}}
+
+    def use_changes(b):
+        """The person pressed the button, so this also works when Claude itself may not change projects."""
+        p = app.projects.get(b["id"])
+        f, d = waiting(p)
+        if not d:
+            raise RuntimeError("There are no corrections waiting.")
+        r = edit({"id": p["id"], "changes": d["changes"], "close_gaps": d.get("close_gaps", True)}, by_person=True)
+        f.replace(f.with_name(f"used_{int(time.time())}_claude_changes.json"))
+        return {"count": len(d["changes"]), "seconds": r["seconds"]}
+
+    def listen():
+        told = set()
+        while not api.stopped.wait(20):
+            try:
+                for row in app.projects.list()[:12]:
+                    p = app.projects.get(row["id"])
+                    f, d = waiting(p)
+                    if d and (p["id"], f.stat().st_mtime) not in told:
+                        told.add((p["id"], f.stat().st_mtime))
+                        app.notices[f"claude:{p['id']}:{f.stat().st_mtime}"] = f"Claude has {len(d['changes'])} corrections for \"{p['name']}\". Open Final check to see them."
+            except Exception as e:
+                print("Final check:", e)
+
+    api.service("export.done", after_export)
+    threading.Thread(target=listen, daemon=True).start()
+    for name, fn in (("send", send), ("inbox", inbox), ("use", use_changes)):
+        api.route(name, fn)
+    for name, fn in (("check", check), ("look", look), ("sheet", sheet), ("describe", describe), ("edit", lambda b: edit(b)), ("undo", undo), ("make", make)):
         api.route(name, fn)
     api.route("projects", lambda b: {"projects": app.projects.list()[:40]})

@@ -65,6 +65,7 @@ class App {
         this.seen = new Map(d.jobs.map(j => [j.id, j.state]));
         if (need || (this.state && d.revision !== this.state.revision)) { await this.refresh(); this.redraw(); }
         if (this.project && d.touched?.[this.project.id] > (this.project.rev || 0) && !this.saving) await this.takeOver();
+        for (const [k, text] of Object.entries(d.notices || {})) if (!(this.told ||= new Set()).has(k + text)) { this.told.add(k + text); toast(text, false, 9000); }
         this.drawJobs();
       } catch { if (!this.lost) { this.lost = h('div.toast.bad', 'MediaVideo stopped running on this computer. Start it again; this page will continue by itself.'); document.getElementById('toasts').append(this.lost); } }
       await new Promise(r => setTimeout(r, this.jobs.some(j => ['waiting', 'working'].includes(j.state)) ? 600 : 2500));

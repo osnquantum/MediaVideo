@@ -174,6 +174,8 @@ def register(api):
         post = api.use("brand.post_text")
         p = api.app.projects.new(name or f"{Path(items[0]['name']).stem} {datetime.now():%d %b %H:%M}", fmt, clips=clips,
                                  post_text=post(sc.get("post_text", "")) if post else sc.get("post_text", ""), script=sc["name"])
+        if len(items) == 1 and items[0]["dur"] < 7:
+            notes.append(f"Only one short clip ({items[0]['dur']:.0f} seconds), so the video has little to show. Choose 3 to 5 clips together for a better promo.")
         if sc.get("review"):
             notes.append(f"The script \"{sc['name']}\" is a first draft. Read the Nepali before posting.")
         return {"project": p["id"], "scenes": len(scenes), "voices": spoken, "notes": notes}

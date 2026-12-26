@@ -1,6 +1,6 @@
 """Watch folder: 1_Raw_Upload in, 2_Ready_to_Post out. Uses the same list of finished videos as the old app, so nothing is made twice."""
 import json
-import math
+import re
 import shutil
 import sys
 import threading
@@ -9,6 +9,10 @@ from datetime import datetime
 from pathlib import Path
 
 from mediavideo.util import VIDEO_EXT, data_dir, open_path, read_json, run, safe_name, write_json
+
+
+SKIP = {"claude_compressed", "parts", "frames", "2_ready_to_post", "3_for_claude_review"}
+PART = re.compile(r"part_\d{3}\.\w+$", re.I)
 
 
 def drive_roots():
@@ -76,14 +80,25 @@ def register(api):
                 f[k].mkdir(parents=True, exist_ok=True)
         return f
 
+    def same(key):
+        """Windows and Mac write folder names differently, so only the file itself counts: name, size and time."""
+        name, *rest = key.split("|")
+        return "|".join([name.replace("\\", "/").rsplit("/", 1)[-1], *rest])
+
+    def is_raw(p, raw):
+        """Small copies that were made for Claude are not raw videos."""
+        inside = [x.lower() for x in p.relative_to(raw).parts[:-1]]
+        return p.suffix.lower() in VIDEO_EXT and not p.name.startswith(("_", ".")) and not any(x in SKIP or x.startswith((".", "_")) for x in inside) \
+            and not (PART.match(p.name) and inside)
+
     def new_files(f):
-        man, out = read_json(f["manifest"], {}), []
+        man, out = {same(k) for k in read_json(f["manifest"], {})}, []
         for p in sorted(f["raw"].rglob("*")):
-            if p.name.startswith(("_", ".")) or p.suffix.lower() not in VIDEO_EXT or not p.is_file():
+            if not is_raw(p, f["raw"]) or not p.is_file():
                 continue
             s = p.stat()
             key = f"{p.relative_to(f['raw'])}|{s.st_size}|{int(s.st_mtime)}"
-            if key not in man and s.st_size > 0:
+            if same(key) not in man and s.st_size > 0:
                 out.append((key, p))
         return out
 
@@ -192,6 +207,7 @@ def register(api):
 
     def view(b):
         out = {"auto": api.settings()["auto"], "note": info["note"], "checked": info["checked"], "folder": None, "raw": [], "ready": [],
+               "other_app": other_app(),
                "accounts": sorted({account(r) for r in drive_roots()}),
                "choices": [{"path": str(p), "account": account(p), "used": (p / "1_Raw_Upload").is_dir()} for p in find_folders()]}
         try:
@@ -202,7 +218,7 @@ def register(api):
         out["folder"], out["exists"], out["account"] = str(f["base"]), f["base"].exists(), account(f["base"])
         if f["raw"].exists():
             fresh = {p for _, p in new_files(f)}
-            rows = [p for p in f["raw"].rglob("*") if p.suffix.lower() in VIDEO_EXT and not p.name.startswith((".", "_"))]
+            rows = [p for p in f["raw"].rglob("*") if is_raw(p, f["raw"])]
             rows.sort(key=lambda p: -p.stat().st_mtime)
             out["raw"] = [{"name": str(p.relative_to(f["raw"])), "new": p in fresh, "size": p.stat().st_size} for p in rows[:100]]
         if f["ready"].exists():
@@ -223,6 +239,32 @@ def register(api):
         open_path(f["ready" if b.get("what") == "ready" else "raw"])
         return {}
 
+    def to_drive(p, out, job):
+        """A video made by hand in the editor is also saved in 2_Ready_to_Post."""
+        if not api.settings()["save_ready"] or not base():
+            return
+        f = folders()
+        if out.parent == f["ready"]:
+            return
+        job.step("Saving in Google Drive")
+        stem, k = out.stem, 2
+        while (f["ready"] / f"{stem}.mp4").exists():
+            stem, k = f"{out.stem}_{k}", k + 1
+        for tail in ("_cover.jpg", "_post_text.txt", ".mp4"):
+            src = out.with_name(out.stem + tail)
+            if src.exists():
+                shutil.copyfile(src, f["ready"] / (stem + tail))
+        api.app.notices[f"drive:{stem}"] = f"{stem}.mp4 is also in 2_Ready_to_Post."
+
+    def other_app():
+        """The old app writes its status every few minutes while it runs."""
+        try:
+            return time.time() - (folders(create=False)["base"] / "STATUS - Mayas Auto.txt").stat().st_mtime < 900
+        except (OSError, RuntimeError):
+            return False
+
+    api.service("watch.folders", folders)
+    api.service("export.done", to_drive)
     api.route("view", view)
     api.route("add", add)
     api.route("open", show)

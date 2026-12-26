@@ -2,7 +2,7 @@ import {h, icon, call, toast, guard, dialog, fmtTime, add, fill} from '/web/lib.
 
 const last = new Map();
 export default async function (app, root) {
-  const res = h('div'), st = await call('claude/state');
+  const res = h('div'), id0 = app.project.id, [st, box] = await Promise.all([call('claude/state'), call('claude/inbox', {id: id0})]), w = box.waiting;
   const show = () => {
     const r = last.get(app.project.id); if (!r) return fill(res);
     const old = (app.project.rev || 0) !== r.rev || app.dirty, bad = r.found.filter(f => f.level === 'fix').length;
@@ -12,8 +12,12 @@ export default async function (app, root) {
   const go = h('button.main', {style: 'width:100%', onclick: guard(async () => { go.disabled = true; try { await app.save(); const id = app.project.id, r = await app.job(call('claude/check', {id})); last.set(id, r); show(); } finally { go.disabled = false; } })}, icon('check'), 'Check this video');
   const ask = 'Do the final touch-up of my newest MediaVideo project. Check it, look at it, fix what is needed, look again, and tell me what you changed. Ask me before you remove a clip or make the finished video.';
   const set = (route, done) => guard(async () => { await call('claude/' + route); toast(done, false, 9000); app.show('claude'); });
+  if (w) add(root, h('div', {style: 'border:1px solid var(--accent);border-radius:8px;padding:12px;margin-bottom:14px'}, h('b', `Claude has ${w.count} correction${w.count > 1 ? 's' : ''}`), w.note && h('p.small', {style: 'margin:6px 0 10px;white-space:pre-wrap'}, w.note), w.older && h('p.small.dim', 'You changed the video after Claude checked it. Look at the result afterwards.'),
+    h('button.main', {style: 'width:100%', onclick: guard(async () => { await app.save(); await call('claude/use', {id: id0}); await app.takeOver(); app.show('claude'); })}, 'Use these corrections')));
   add(root, h('p.small.dim', 'Finds text that is too short, too low or covered, black gaps, dark clips, cut voice lines and wrong loudness.'), go, res,
-    h('h3', 'Claude does the final touch-up'),
+    h('h3', 'Claude checks from Google Drive'), h('p.small.dim', 'A small copy goes to 3_For_Claude_Review. Then ask Claude in any chat that has your Google Drive: "Check my newest video in 3_For_Claude_Review". Its corrections appear here, and you decide.'),
+    h('button', {style: 'width:100%', onclick: guard(async e => { const b = e.currentTarget; b.disabled = true; try { await app.save(); const r = await app.job(call('claude/send', {id: app.project.id})); toast(`Sent to 3_For_Claude_Review / ${r.folder}. Wait until Google Drive has uploaded it.`, false, 9000); } finally { b.disabled = false; } })}, icon('folder'), 'Send to Google Drive for Claude'),
+    h('h3', 'Claude Desktop works directly in MediaVideo'),
     !st.installed ? h('p.small', 'Claude Desktop was not found on this computer. Install it from claude.ai/download, open it once, then come back here.')
       : st.connected && st.current ? [h('p.small', h('span.pill.ok', st.seen ? 'Connected' : 'Ready'), ' ', st.seen ? `Last used ${new Date(st.seen * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}` : 'Quit Claude Desktop completely and open it again.'),
         h('p.small.dim', 'Then paste this into a new chat in Claude Desktop:'), h('div', {style: 'background:#0c1115;border:1px solid var(--line);border-radius:6px;padding:9px;font-size:12.5px;user-select:text;margin-bottom:8px'}, ask),

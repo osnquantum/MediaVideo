@@ -36,6 +36,7 @@ class App:
         self.features = Features(self)
         self.exit_code = 0
         self.httpd = None
+        self.notices = {}               # short messages that the open page shows once
         oldapp.bring_over(self)
         self.features.load_all()
         for it in self.lib.list():          # anything that was not finished last time, and sound waves for the built-in music
@@ -62,11 +63,19 @@ class App:
                 k += 1
             r = render.render(p, self.lib, out, job, quality, 0, 0.97)
             job.step("Saving cover picture and post text")
-            render.cover(out, out.with_name(out.stem + "_cover.jpg"))
+            render.cover(out, out.with_name(out.stem + "_cover.jpg"), render.cover_time(p))
             if (p.get("post_text") or "").strip():
                 out.with_name(out.stem + "_post_text.txt").write_text(p["post_text"], encoding="utf-8")
             if then:
                 then(out)
+            for f in list(self.features.active.values()):         # features may do something with a finished video
+                if "export.done" in f.services:
+                    try:
+                        f.services["export.done"](p, out, job)
+                    except Cancelled:
+                        raise
+                    except Exception as e:
+                        self.notices[f"{f.id}:{out.name}"] = f"{f.meta.get('name', f.id)}: {e}"
             return {"file": out.name, "folder": str(folder), "dur": r["dur"], "here": folder == data_dir() / "exports"}
         return self.jobs.add("export", p["name"], work, "heavy")
 
@@ -320,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, app.state())
         if u.path == "/api/jobs":
             return self._send(200, {"jobs": app.jobs.views(), "revision": app.features.revision, "boot": app.token[:6],
-                                    "touched": app.projects.touched})
+                                    "touched": app.projects.touched, "notices": app.notices})
         self._send(404, {"error": "Not found"})
 
     def _webv(self):

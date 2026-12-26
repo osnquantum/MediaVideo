@@ -52,6 +52,8 @@ Claude asks before it uses a tool the first time. Every change shows up in the o
 
 **Privacy:** the video files and the sound stay on your computer. Still pictures from the video, captions and project details are sent to Claude so that it can look at them. Only use it for videos where the people in them agreed to this.
 
+**Through Google Drive instead:** when a video is finished, MediaVideo puts a small check copy and the project in `3_For_Claude_Review` (or press **Send to Google Drive for Claude**). Ask Claude in any chat with your Google Drive to check it. Claude saves its corrections as `claude_changes.json` in the same folder. MediaVideo shows them under **Final check**, and nothing changes until you press **Use these corrections**.
+
 The connector is `claude_connector.py`, a small local MCP server without extra parts. It only talks to MediaVideo on the same computer.
 
 ## Updates

@@ -435,6 +435,22 @@ def motion_expr(kind, dur):
     return {"gentle": f"(1+0.04*{q})", "zoomin": f"(1+0.14*{q})", "zoomout": f"(1.14-0.14*{q})", "punch": "(1+0.12*exp(-7*t))"}.get(kind)
 
 
+def cover_time(p):
+    """The moment for the cover picture: the first words over a real picture, never the logo frame."""
+    frames = [c for c in p["clips"] if c["track"] == "video" and c.get("noLogo")]
+
+    def on_frame(t):
+        return any(c["start"] <= t < c["start"] + c["dur"] for c in frames)
+    for c in sorted((c for c in p["clips"] if c["track"] == "text"), key=lambda c: c["start"]):
+        t = c["start"] + min(0.7, c["dur"] / 2)
+        if not on_frame(t):
+            return t
+    for c in sorted((c for c in p["clips"] if c["track"] == "video"), key=lambda c: c["start"]):
+        if c not in frames:
+            return c["start"] + trans_len(c) + min(0.6, c["dur"] / 3)
+    return 1.2
+
+
 def cover(video, out, at=1.2):
     dur = probe(video)["dur"]
     run(["-ss", f"{min(at, dur / 2):.2f}", "-i", video, "-frames:v", "1", "-q:v", "2", out])
