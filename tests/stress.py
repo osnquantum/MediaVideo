@@ -14,6 +14,7 @@ if kind in ("finite",):
 if kind == "silent":
     swap('f"volume={vol', 'f"volume={vol')
     swap('any_sound = bool(', 'fc[:] = [x for x in fc if not re.search(r"\\[(s\\d+|speech|music|sp1|sp2|md|mix)\\]", x)]; groups = {"speech": [], "music": []}; fc.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{total:.3f}[mix]")\n    any_sound = bool(')
+render.re = re
 exec(compile(src, render.__file__, "exec"), render.__dict__)
 app = server.App()
 v = T / "raw.mp4"
