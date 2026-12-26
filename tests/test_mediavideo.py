@@ -256,6 +256,12 @@ class Updates(Base):
             updater.ROOT = old
 
 
+class Internet(unittest.TestCase):
+    def test_trusted_websites_are_known(self):
+        import ssl
+        self.assertGreater(len(ssl.create_default_context().get_ca_certs()), 20)
+
+
 class Files(unittest.TestCase):
     def test_no_secrets_or_client_videos_in_the_repository(self):
         for f in ROOT.rglob("*"):

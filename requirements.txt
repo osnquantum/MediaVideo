@@ -2,3 +2,4 @@ pillow>=10
 imageio-ffmpeg>=0.5
 uharfbuzz>=0.39
 edge-tts>=6.1
+certifi

@@ -18,6 +18,19 @@ AUDIO_EXT = {".mp3", ".m4a", ".wav", ".aac", ".ogg", ".flac", ".opus"}
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 
 
+def use_certificates():
+    """Python from python.org on a Mac has no list of trusted websites until someone installs it. Use the one that comes with MediaVideo."""
+    if sys.platform == "darwin" and not os.environ.get("SSL_CERT_FILE"):
+        try:
+            import certifi
+            os.environ["SSL_CERT_FILE"] = certifi.where()
+        except ImportError:
+            pass
+
+
+use_certificates()
+
+
 def data_dir() -> Path:
     """Your projects, media and settings. Kept outside the program folder so updates never touch them."""
     p = Path(os.environ.get("MEDIAVIDEO_DATA") or (Path.home() / "MediaVideo"))

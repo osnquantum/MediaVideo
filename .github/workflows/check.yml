@@ -38,3 +38,9 @@ jobs:
         run: |
           pip install -q -r requirements.txt
           python -m unittest -v tests.test_mediavideo
+      - name: Use the editor in Safari's engine on a Mac
+        if: runner.os == 'macOS'
+        run: |
+          pip install -q playwright
+          playwright install webkit
+          python tests/browser_check.py webkit

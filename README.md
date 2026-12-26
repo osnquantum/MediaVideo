@@ -11,7 +11,7 @@ It replaces the old *Mayas Auto Promo* app and keeps all of its features. On fir
 2. Clone this repository to your computer.
 3. Open the folder and double-click:
    - **Windows:** `Start-Windows.bat`
-   - **Mac:** `Start-Mac.command` (if macOS stops it: right-click, **Open**, **Open**)
+   - **Mac:** `Start-Mac.command` (if macOS stops it: **System Settings > Privacy & Security**, scroll down, **Open Anyway**)
 
 The first start takes about a minute because it installs what it needs. Python is installed for you on Windows. On a Mac, get it from [python.org](https://www.python.org/downloads/) if you are asked.
 
