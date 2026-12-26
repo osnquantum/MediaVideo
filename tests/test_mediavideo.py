@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unittest
 import urllib.error
 import urllib.request
@@ -25,6 +26,15 @@ def wait(job, seconds=240):
     end = time.time() + seconds
     while job.state in ("waiting", "working") and time.time() < end:
         time.sleep(0.1)
+    if job.state in ("waiting", "working"):              # say what it was doing, so a slow machine and a stuck video can be told apart
+        print(f"\nSTUCK: {job.title} | {job.state} | {job.note} | {job.progress:.2f} | after {time.time() - job.created:.0f} s", flush=True)
+        for t in sys._current_frames().values():
+            print("".join(traceback.format_stack(t)[-4:]), flush=True)
+        if sys.platform.startswith("win"):
+            for _ in range(2):
+                subprocess.run(["powershell", "-NoProfile", "-Command", "Get-Process | Sort-Object CPU -Descending | Select-Object -First 12 Id,ProcessName,CPU,StartTime | Format-Table | Out-String -Width 200; "
+                                "Get-CimInstance Win32_Process -Filter \"Name like 'ffmpeg%'\" | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(1500, $_.CommandLine.Length)) }"])
+                time.sleep(5)
     return job
 
 
