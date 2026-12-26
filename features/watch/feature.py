@@ -34,16 +34,29 @@ def drive_roots():
     return ok
 
 
-def find_folder():
+def account(path):
+    """The Google account a folder belongs to: the e-mail on a Mac, the drive letter on Windows."""
+    for part in Path(path).parts:
+        if part.startswith("GoogleDrive-"):
+            return part[len("GoogleDrive-"):]
+    return f"Drive {Path(path).drive}" if Path(path).drive else "Google Drive"
+
+
+def find_folders():
+    """Every "Mayas Auto" folder in every Google Drive account on this computer. Folders already in use come first."""
+    found = []
     for root in drive_roots():
         for pattern in ("Mayas Aesthetic Center", "*/Mayas Aesthetic Center", "Mayas Auto", "*/Mayas Auto"):
             try:
-                for hit in root.glob(pattern):
-                    if hit.is_dir():
-                        return hit if hit.name == "Mayas Auto" else hit / "Mayas Auto"
+                hits = [h if h.name == "Mayas Auto" else h / "Mayas Auto" for h in sorted(root.glob(pattern)) if h.is_dir()]
             except OSError:
-                pass
-    return None
+                continue
+            found += [h for h in hits if h not in found]
+    return sorted(found, key=lambda p: not (p / "1_Raw_Upload").is_dir())
+
+
+def find_folder():
+    return next(iter(find_folders()), None)
 
 
 def register(api):
@@ -178,13 +191,15 @@ def register(api):
                 info["note"] = str(e)
 
     def view(b):
-        out = {"auto": api.settings()["auto"], "note": info["note"], "checked": info["checked"], "folder": None, "raw": [], "ready": []}
+        out = {"auto": api.settings()["auto"], "note": info["note"], "checked": info["checked"], "folder": None, "raw": [], "ready": [],
+               "accounts": sorted({account(r) for r in drive_roots()}),
+               "choices": [{"path": str(p), "account": account(p), "used": (p / "1_Raw_Upload").is_dir()} for p in find_folders()]}
         try:
             f = folders(create=False)
         except RuntimeError as e:
             out["note"] = str(e)
             return out
-        out["folder"], out["exists"] = str(f["base"]), f["base"].exists()
+        out["folder"], out["exists"], out["account"] = str(f["base"]), f["base"].exists(), account(f["base"])
         if f["raw"].exists():
             fresh = {p for _, p in new_files(f)}
             rows = [p for p in f["raw"].rglob("*") if p.suffix.lower() in VIDEO_EXT and not p.name.startswith((".", "_"))]

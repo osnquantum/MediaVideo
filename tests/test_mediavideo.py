@@ -129,6 +129,29 @@ class Video(Base):
             self.post("/api/x/watch/add", {"name": "../../secret.mp4"})
 
 
+class GoogleAccounts(Base):
+    def test_choose_between_two_accounts(self):
+        home = TMP / "home"
+        cloud = home / "Library" / "CloudStorage"
+        (cloud / "GoogleDrive-a.first@example.com" / "My Drive" / "Mayas Aesthetic Center").mkdir(parents=True)
+        used = cloud / "GoogleDrive-second@example.com" / "My Drive" / "Mayas Aesthetic Center" / "Mayas Auto"
+        (used / "1_Raw_Upload").mkdir(parents=True)
+        old = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
+        before = self.app.settings.section("feature.watch").get("folder", "")
+        os.environ.update(HOME=str(home), USERPROFILE=str(home))
+        try:
+            self.app.settings.update("feature.watch", {"folder": ""})
+            v = self.post("/api/x/watch/view")
+            self.assertEqual(v["account"], "second@example.com")           # the folder that is already in use wins
+            self.assertEqual([c["account"] for c in v["choices"]], ["second@example.com", "a.first@example.com"])
+            self.post("/api/feature.settings", {"id": "watch", "values": {"folder": v["choices"][1]["path"]}})
+            self.assertEqual(self.post("/api/x/watch/view")["account"], "a.first@example.com")
+        finally:
+            for k, x in old.items():
+                os.environ.pop(k, None) if x is None else os.environ.__setitem__(k, x)
+            self.app.settings.update("feature.watch", {"folder": before})
+
+
 class Web(Base):
     def test_page_and_ranges(self):
         with urllib.request.urlopen(self.url) as r:
