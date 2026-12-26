@@ -24,7 +24,7 @@ def git(*args, timeout=90):
 def status(fetch=True):
     info = {"version": __version__, "can_update": False, "available": False, "changes": [], "note": ""}
     if not (ROOT / ".git").exists():
-        info["note"] = "This copy was downloaded as a ZIP, so it cannot update itself. Install it once with Git (see README) to get the Update button."
+        info["note"] = "This copy was downloaded as a ZIP, so it cannot update itself. Install it once with Git (see INSTALL.md) to get the Update button."
         return info
     if not shutil.which("git"):
         info["note"] = "Git is not installed on this computer. Install it from git-scm.com to use updates."

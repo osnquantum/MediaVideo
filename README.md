@@ -1,24 +1,13 @@
 # MediaVideo
 
-A video editor that opens in your browser and runs on your own computer. It works the same on **Windows and Mac**. Your videos stay on your computer.
+A video editor that opens in your browser and runs on your own computer. It works the same on **Windows and Mac**. Your videos stay on your computer and in your own Google Drive.
 
 It replaces the old *Mayas Auto Promo* app and keeps all of its features. On first start it copies over your old settings, voice key and scripts if the old app is on the same computer.
 
 ## Start
+**First time on a computer:** follow [INSTALL.md](INSTALL.md). It covers Mac, Windows, Google Drive and updates.
 
-### Best way (gives you the Update button)
-1. Install [GitHub Desktop](https://desktop.github.com) and sign in, or install [Git](https://git-scm.com/downloads).
-2. Clone this repository to your computer.
-3. Open the folder and double-click:
-   - **Windows:** `Start-Windows.bat`
-   - **Mac:** `Start-Mac.command` (if macOS stops it: **System Settings > Privacy & Security**, scroll down, **Open Anyway**)
-
-The first start takes about a minute because it installs what it needs. Python is installed for you on Windows. On a Mac, get it from [python.org](https://www.python.org/downloads/) if you are asked.
-
-Your browser opens at `http://127.0.0.1:8765`. Keep the small black window open while you work. Close it to stop.
-
-### Without Git
-On GitHub choose **Code > Download ZIP**, unzip it and start it the same way. The Update button only works with the first way. For the update check itself, Git must be installed (GitHub Desktop alone does not add it to Windows).
+**After that:** double-click `Start-Mac.command` (Mac) or `Start-Windows.bat` (Windows). Your browser opens at `http://127.0.0.1:8765`. Keep the small window open while you work. Close it to stop.
 
 ## What it does
 
@@ -67,10 +56,10 @@ MediaVideo keeps projects, their files and the working copies in Google Drive, i
 The connector is `claude_connector.py`, a small local MCP server without extra parts. It only talks to MediaVideo on the same computer.
 
 ## Updates
-Open **Features & updates > Check for updates > Update now**. If only features changed, they are in use at once. If the program itself changed, it restarts by itself and the page continues. Your projects, videos and settings are kept in a separate folder (`MediaVideo` in your user folder) and are never touched.
+In GitHub Desktop press **Pull origin** and start MediaVideo again. If Git itself is installed and signed in, you can also use **Features & updates > Check for updates > Update now**. If only features changed, they are in use at once. If the program itself changed, it restarts by itself and the page continues. Your projects, videos and settings are kept in a separate folder (`MediaVideo` in your user folder) and are never touched.
 
 ## Good to know
-- **Watch folder:** switch on "start by itself" on **one** computer only, and close the old Mayas Auto Promo app there. Both use the same list of finished videos, so nothing is made twice.
+- **Watch folder:** "start by itself" may be on for several computers; each new video is made once. Close the old Mayas Auto Promo app, because it does not know about the other computers.
 - **ElevenLabs:** paste the API key in *Voice > Voice settings*. It is stored only on this computer. ElevenLabs asks for a paid plan for business use.
 - **Colours** in the preview are very close to the finished video, but not identical. Use *Quick test* quality to check.
 - The page is only reachable from your own computer, not from the network.
