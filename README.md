@@ -5,7 +5,7 @@ A video editor that opens in your browser and runs on your own computer. It work
 It replaces the old *Mayas Auto Promo* app and keeps all of its features. On first start it copies over your old settings, voice key and scripts if the old app is on the same computer.
 
 ## Start
-**First time on a computer:** follow [INSTALL.md](INSTALL.md). It covers Mac, Windows, Google Drive and updates.
+**First time on a computer:** follow [INSTALL.md](INSTALL.md). It covers Mac, Windows, Google Drive and updates. On Windows, `Install-Windows.bat` does everything for you.
 
 **After that:** double-click `Start-Mac.command` (Mac) or `Start-Windows.bat` (Windows). Your browser opens at `http://127.0.0.1:8765`. Keep the small window open while you work. Close it to stop.
 

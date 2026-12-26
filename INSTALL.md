@@ -7,6 +7,17 @@ Do this once on each computer, Mac or Windows. No typing in Terminal is needed.
 - the Google account that holds the `Mayas Aesthetic Center` folder
 - internet for the first start
 
+## Windows: the quick way
+1. Get the file **`Install-Windows.bat`** (it can be shared by itself, for example through Google Drive).
+2. Double-click it. If Windows shows a blue "Windows protected your PC" window, choose **More info > Run anyway**.
+3. Choose **Yes** if Windows asks for permission. Sign in to GitHub when the window opens.
+
+It installs Git, Python and Google Drive if they are missing, gets MediaVideo, puts an icon on the desktop and starts it. Then continue with step 3 below. To update later, double-click the same file again.
+
+The repository is private. To let someone else install it, first invite their GitHub account: **Settings > Collaborators > Add people** on the repository page.
+
+For a Mac, or to do it by hand on Windows, use the steps below.
+
 ## 1. Get MediaVideo with GitHub Desktop
 1. Install [GitHub Desktop](https://desktop.github.com) and sign in.
 2. Choose **File > Clone repository**, pick **MediaVideo** and press **Clone**.

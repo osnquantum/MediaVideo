@@ -33,6 +33,30 @@ jobs:
           for i in $(seq 1 90); do curl -sf http://127.0.0.1:8799/api/state > /dev/null && break; sleep 2; done
           echo "Ready after $SECONDS seconds"; cat start.log
           curl -sf http://127.0.0.1:8799/ | grep -q MediaVideo
+      - name: Install it on Windows with the one file that is shared
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MEDIAVIDEO_REPO: ${{ github.workspace }}
+          MEDIAVIDEO_DIR: ${{ runner.temp }}\My computer (test)\MediaVideo-App
+          MEDIAVIDEO_DATA: ${{ runner.temp }}\data
+          MEDIAVIDEO_TEST: "1"
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\alone" | Out-Null
+          Copy-Item Install-Windows.bat "$env:RUNNER_TEMP\alone"
+          foreach ($round in 1, 2) {
+            cmd /c "$env:RUNNER_TEMP\alone\Install-Windows.bat"
+            if ($LASTEXITCODE) { throw "round $round failed" }
+          }
+          $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'MediaVideo.lnk'))
+          if (-not (Test-Path $link.TargetPath)) { throw "the shortcut points nowhere" }
+          if (-not (Test-Path ($link.IconLocation -split ',')[0])) { throw "no icon" }
+          Start-Process -FilePath $link.TargetPath -WorkingDirectory $link.WorkingDirectory -ArgumentList '--no-browser','--port','8801'
+          foreach ($i in 1..90) { try { $r = Invoke-RestMethod http://127.0.0.1:8801/api/state; break } catch { Start-Sleep 2 } }
+          if (-not $r.version) { throw "MediaVideo did not start" }
+          "Installed and running: $($r.version)"
+          foreach ($id in 'Git.Git', 'Python.Python.3.12', 'Google.GoogleDrive') { if (Get-Command winget -ErrorAction SilentlyContinue) { winget show -e --id $id --accept-source-agreements | Select-Object -First 3 } else { "winget is not on this machine: $id not checked" } }
+          exit 0
       - name: Test everything
         shell: bash
         run: |
