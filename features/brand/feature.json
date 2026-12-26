@@ -1,0 +1,12 @@
+{"name": "Brand", "version": "1.0", "order": 40, "icon": "badge",
+ "description": "Logo on every frame, matching opening and closing frames, and post text.",
+ "settings": [
+  {"key": "name", "label": "Business name", "type": "text", "default": "Mayas Aesthetic Center"},
+  {"key": "headline", "label": "Closing message (*word* = blue)", "type": "text", "default": "*आजै* मेसेज गर्नुहोस्"},
+  {"key": "phone", "label": "Phone", "type": "text", "default": "9851401623"},
+  {"key": "address", "label": "Address", "type": "text", "default": "शंखमूल चोक, काठमाडौं"},
+  {"key": "website", "label": "Website", "type": "text", "default": "mayasaesthetic.com.np"},
+  {"key": "hashtags", "label": "Hashtags", "type": "text", "default": "#MayasAestheticCenter #SkinCare #Nepal #GlowingSkin"},
+  {"key": "color", "label": "Brand colour", "type": "color", "default": "#00AEEF"},
+  {"key": "dark", "label": "Second colour", "type": "color", "default": "#06141D"}
+ ]}

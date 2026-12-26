@@ -1,0 +1,23 @@
+{"name": "Auto promo", "version": "1.0", "order": 10, "icon": "wand",
+ "description": "Pick raw videos and get a finished edit on the timeline: best moments, light fix, Nepali captions, voice, music, logo and frames.",
+ "settings": [
+  {"key": "voice", "label": "Add the voiceover", "type": "bool", "default": true},
+  {"key": "frames", "label": "Add opening and closing frames", "type": "bool", "default": true},
+  {"key": "music", "label": "Music", "type": "choice", "default": "builtin_music_new_drop", "options": [["builtin_music_new_drop", "New Drop (upbeat)"], ["builtin_music", "Calm"], ["none", "No music"]]},
+  {"key": "music_vol", "label": "Music volume (%)", "type": "number", "default": 80, "min": 0, "max": 200},
+  {"key": "own_sound", "label": "Sound of the raw video (%)", "type": "number", "default": 25, "min": 0, "max": 200},
+  {"key": "transition", "label": "Transitions", "type": "choice", "default": "mixed", "options": [["mixed", "Mixed"], ["fade", "Fade"], ["curve", "Curve wipe"], ["smoothleft", "Soft wipe"], ["slideleft", "Slide"], ["flash", "Flash"], ["none", "None"]]},
+  {"key": "transition_secs", "label": "Transition length (seconds)", "type": "number", "default": 0.35, "min": 0.1, "max": 1.5},
+  {"key": "scene_speed", "label": "Scene length (%, lower = faster cuts)", "type": "number", "default": 100, "min": 50, "max": 200},
+  {"key": "light", "label": "Light fix", "type": "choice", "default": "auto", "options": [["auto", "Automatic"], ["manual", "Only my values below"], ["off", "Off"]]},
+  {"key": "brightness", "label": "Brightness", "type": "number", "default": 0, "min": -30, "max": 30},
+  {"key": "contrast", "label": "Contrast (%)", "type": "number", "default": 106, "min": 70, "max": 140},
+  {"key": "saturation", "label": "Colour (%)", "type": "number", "default": 108, "min": 50, "max": 170},
+  {"key": "caption_size", "label": "Caption size", "type": "number", "default": 92, "min": 40, "max": 160},
+  {"key": "caption_pos", "label": "Caption height (% from top)", "type": "number", "default": 66, "min": 10, "max": 92},
+  {"key": "box", "label": "Caption box darkness (0 = no box)", "type": "number", "default": 0, "min": 0, "max": 255},
+  {"key": "box_color", "label": "Caption box colour", "type": "color", "default": "#000000"},
+  {"key": "text_color", "label": "Caption colour", "type": "color", "default": "#FFFFFF"},
+  {"key": "hl_color", "label": "Highlight colour", "type": "color", "default": "#4FCBFF"},
+  {"key": "highlight_words", "label": "Highlight words (comma between)", "type": "text", "default": "छाला, ग्लो, पिम्पल, पिम्पलले, ट्रिटमेन्ट, चम्किलो"}
+ ]}

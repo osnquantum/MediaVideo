@@ -1,0 +1,276 @@
+"""Checks that run on Windows, macOS and Linux:  python -m unittest -v tests.test_mediavideo"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+TMP = Path(tempfile.mkdtemp(prefix="mediavideo_test_"))
+os.environ["MEDIAVIDEO_DATA"] = str(TMP / "डाटा folder's data")      # Nepali letters, a space and a quote on purpose
+
+from mediavideo import render, server, text, updater, util  # noqa: E402
+
+
+def wait(job, seconds=240):
+    end = time.time() + seconds
+    while job.state in ("waiting", "working") and time.time() < end:
+        time.sleep(0.1)
+    return job
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        ready = threading.Event()
+
+        def on_ready(url, app):
+            Base.url, Base.app = url, app
+            ready.set()
+        if not hasattr(Base, "url"):
+            Base.thread = threading.Thread(target=server.serve, args=(0, on_ready), daemon=True)
+            Base.thread.start()
+            ready.wait(30)
+            v = TMP / "raw भिडियो 1.mp4"
+            util.run(["-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=7", "-f", "lavfi", "-i", "sine=frequency=330:duration=7",
+                      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", v])
+            Base.video = Base.app.add_media(v, copy_file=True, prepare=False)
+            Base.app.lib.prepare(Base.video["id"])
+            Base.app.settings.update("feature.autopromo", {"voice": False})
+
+    def post(self, path, body=None, token=None, raw=None, headers=None):
+        req = urllib.request.Request(self.url + path, data=raw if raw is not None else json.dumps(body or {}).encode(), method="POST",
+                                     headers={"X-MediaVideo": self.app.token if token is None else token, **(headers or {})})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+
+
+class Text(Base):
+    def test_nepali_caption_both_engines(self):
+        for force in ("", "1"):
+            os.environ["MEDIAVIDEO_FORCE_HB"] = force
+            if not force:
+                os.environ.pop("MEDIAVIDEO_FORCE_HB")
+            f, w, h = text.caption_png(f"*ग्लो* आयो{force} / ट्रिटमेन्ट", {}, 1080, TMP)
+            self.assertTrue(f.exists() and w > 200 and h > 150)
+        os.environ.pop("MEDIAVIDEO_FORCE_HB", None)
+
+    def test_voice_tags_never_on_screen(self):
+        self.assertEqual(text.parse_lines("[excited] नयाँ / आयो"), [["नयाँ"], ["आयो"]])
+
+
+class Video(Base):
+    def project(self, fmt="9:16"):
+        vid = self.video["id"]
+        clips, t = [], 0
+        for i, kind in enumerate(render.TRANSITIONS):
+            clips.append({"id": f"c{i}", "track": "video", "media": vid, "start": round(t, 3), "dur": 0.7, "in": 0.3 * (i % 5), "fit": ["cover", "blur", "contain"][i % 3],
+                          "trans": {"type": kind, "dur": 0.3} if i else None, "motion": list(render.MOTIONS)[i % len(render.MOTIONS)], "look": list(render.LOOKS)[i % len(render.LOOKS)]})
+            t += 0.7
+        clips += [{"id": "t", "track": "text", "text": "नयाँ *आयो!*", "start": 0.2, "dur": 2, "anim": "pop", "ypos": 40},
+                  {"id": "o", "track": "overlay", "media": "builtin_logo", "start": 1, "dur": 2, "scale": 40, "x": 20, "y": -20, "opacity": 80, "trans": {"type": "fade", "dur": 0.3}},
+                  {"id": "v", "track": "voice", "media": vid, "start": 1, "dur": 2, "in": 1, "speed": 1.5},
+                  {"id": "m", "track": "music", "media": "builtin_music", "start": 0, "dur": 99, "loop": True, "fadeOut": 1}]
+        return self.app.projects.new("Test", fmt, clips=clips), t
+
+    def test_every_transition_and_effect(self):
+        p, t = self.project()
+        out = TMP / "all.mp4"
+        render.render(p, self.app.lib, out, quality="draft")
+        info = util.probe(out)
+        self.assertEqual((info["w"], info["h"], info["audio"]), (540, 960, True))
+        self.assertAlmostEqual(info["dur"], t, delta=0.2)
+
+    def test_other_shapes(self):
+        for fmt, size in (("1:1", (540, 540)), ("16:9", (960, 540))):
+            p, _ = self.project(fmt)
+            p["clips"] = [c for c in p["clips"] if c["id"] in ("c0", "c1", "t")]
+            out = TMP / f"{size[0]}.mp4"
+            render.render(p, self.app.lib, out, quality="draft")
+            info = util.probe(out)
+            self.assertEqual((info["w"], info["h"]), size)
+
+    def test_auto_promo_to_finished_file(self):
+        r = self.post("/api/x/autopromo/make", {"media": [self.video["id"]]})
+        job = wait(self.app.jobs.items[r["job"]])
+        self.assertEqual(job.state, "done", job.error)
+        p = self.app.projects.get(job.result["project"])
+        self.assertIn("text", {c["track"] for c in p["clips"]})
+        main = sorted((c for c in p["clips"] if c["track"] == "video"), key=lambda c: c["start"])
+        for a, b in zip(main, main[1:]):
+            self.assertAlmostEqual(a["start"] + a["dur"], b["start"], delta=0.01)
+        job = wait(self.app.jobs.items[self.post("/api/export", {"id": p["id"], "quality": "draft"})["job"]])
+        self.assertEqual(job.state, "done", job.error)
+        f = Path(job.result["folder"]) / job.result["file"]
+        self.assertTrue(f.exists() and f.with_name(f.stem + "_cover.jpg").exists() and f.with_name(f.stem + "_post_text.txt").exists())
+
+    def test_watch_folder_makes_each_video_once(self):
+        base = TMP / "Mayas Auto"
+        (base / "1_Raw_Upload").mkdir(parents=True)
+        shutil.copy(self.video["path"], base / "1_Raw_Upload" / "clip one.mp4")
+        self.post("/api/feature.settings", {"id": "watch", "values": {"folder": str(base)}})
+        job = wait(self.app.jobs.items[self.post("/api/x/watch/scan")["job"]])
+        self.assertEqual(job.state, "done", job.error)
+        self.assertEqual(len(job.result["made"]), 1)
+        self.assertTrue((base / "2_Ready_to_Post" / job.result["made"][0]).exists())
+        self.assertTrue((base / "3_For_Claude_Review" / "clip_one" / "info.json").exists())
+        job = wait(self.app.jobs.items[self.post("/api/x/watch/scan")["job"]])
+        self.assertEqual(job.result["made"], [])
+        with self.assertRaises(urllib.error.HTTPError):
+            self.post("/api/x/watch/add", {"name": "../../secret.mp4"})
+
+
+class Web(Base):
+    def test_page_and_ranges(self):
+        with urllib.request.urlopen(self.url) as r:
+            self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+        req = urllib.request.Request(f"{self.url}/media/{self.video['id']}/proxy", headers={"Range": "bytes=10-19"})
+        with urllib.request.urlopen(req) as r:
+            self.assertEqual((r.status, len(r.read())), (206, 10))
+
+    def test_other_sites_cannot_use_it(self):
+        for token, headers in (("wrong", {}), (None, {"Host": "evil.example"})):
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                self.post("/api/project.new", {}, token=token, headers=headers)
+            self.assertEqual(e.exception.code, 403)
+
+    def test_no_reading_outside(self):
+        for path in ("/web/../run.py", "/cache/..%2f..%2fsettings.json", "/exports/..%2f..%2fsettings.json", "/features/voice/feature.py", "/web/..%5c..%5crun.py"):
+            with self.assertRaises(urllib.error.HTTPError, msg=path):
+                urllib.request.urlopen(self.url + path)
+
+    def test_bad_project_names(self):
+        for bad in ("../settings", "..\\settings", "p_1/../../x"):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.post("/api/project.get", {"id": bad})
+
+    def test_upload_and_remove(self):
+        data = Path(self.video["path"]).read_bytes()
+        m = self.post("/api/upload?name=%E0%A4%AE%E0%A5%87%E0%A4%B0%E0%A5%8B.mp4", raw=data)
+        self.assertEqual((m["name"], m["kind"]), ("मेरो.mp4", "video"))
+        end = time.time() + 60
+        while not self.app.lib.get(m["id"]).get("ready") and time.time() < end:
+            time.sleep(0.1)
+        self.post("/api/media.remove", {"id": m["id"]})
+        self.assertFalse(Path(m["path"]).exists())
+        with self.assertRaises(urllib.error.HTTPError):
+            self.post("/api/upload?name=virus.exe", raw=b"MZ")
+
+
+class Features(Base):
+    def test_all_built_in_features_load(self):
+        self.assertEqual(self.app.features.errors, {})
+        self.assertGreaterEqual(set(self.app.features.active), {"autopromo", "brand", "links", "voice", "watch"})
+
+    def test_new_feature_while_running(self):
+        d = util.data_dir() / "features" / "hello"
+        d.mkdir(parents=True)
+        (d / "feature.json").write_text('{"name": "Hello", "version": "1"}', encoding="utf-8")
+        code = 'def register(api):\n    api.route("say", lambda b: {"text": "%s"})\n'
+        for word in ("one", "two"):                     # added, then changed, without a restart
+            (d / "feature.py").write_text(code % word, encoding="utf-8")
+            self.post("/api/feature.reload")
+            self.assertEqual(self.post("/api/x/hello/say")["text"], word)
+        self.post("/api/feature.toggle", {"id": "hello", "on": False})
+        with self.assertRaises(urllib.error.HTTPError):
+            self.post("/api/x/hello/say")
+        (d / "feature.py").write_text("this is not python", encoding="utf-8")
+        self.post("/api/feature.toggle", {"id": "hello", "on": True})
+        self.assertIn("hello", self.app.features.errors)          # a broken feature never stops the others
+        self.assertIn("brand", self.app.features.active)
+        shutil.rmtree(d)
+        self.post("/api/feature.reload")
+
+    def test_saved_key_is_never_sent_back(self):
+        self.post("/api/feature.settings", {"id": "voice", "values": {"key": "sk_test_SECRET"}})
+        with urllib.request.urlopen(self.url + "/api/state") as r:
+            state = r.read().decode()
+        self.assertNotIn("sk_test_SECRET", state)
+        voice = next(f for f in json.loads(state)["features"] if f["id"] == "voice")
+        self.assertTrue(voice["values"]["key_saved"])
+        self.app.settings.update("feature.voice", {"key": ""})
+
+    def test_links(self):
+        mod = sys.modules["mediavideo_feature_links"]
+        self.assertIn("id=1abcDEFghiJKL", mod.direct("https://drive.google.com/file/d/1abcDEFghiJKL/view?usp=sharing"))
+        self.assertIn("dl=1", mod.direct("https://www.dropbox.com/s/x/a.mp4?dl=0"))
+        for bad in ("file:///etc/passwd", "drive", "https://drive.google.com/drive/folders/1abcDEFghiJKL"):
+            with self.assertRaises(ValueError):
+                mod.direct(bad)
+        for private in ("http://127.0.0.1/x.mp4", "http://192.168.1.1/x.mp4", "http://169.254.169.254/x"):
+            with self.assertRaises(ValueError):
+                mod.check_public(private)
+
+    def test_every_feature_describes_itself(self):
+        for d in (ROOT / "features").iterdir():
+            meta = json.loads((d / "feature.json").read_text(encoding="utf-8"))
+            self.assertTrue(meta["name"] and meta["version"] and meta["description"], d.name)
+            for s in meta["settings"]:
+                self.assertIn(s["type"], ("text", "secret", "number", "bool", "choice", "color"))
+
+
+@unittest.skipUnless(shutil.which("git"), "git is not installed")
+class Updates(Base):
+    def git(self, cwd, *a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "-C", str(cwd), *a], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def test_update_from_repository(self):
+        src, copy = TMP / "repo", TMP / "installed"
+        (src / "mediavideo").mkdir(parents=True)
+        (src / "features").mkdir()
+        (src / "requirements.txt").write_text("")
+        (src / "mediavideo" / "x.py").write_text("a = 1\n")
+        self.git(TMP, "init", "-q", "-b", "main", str(src))
+        self.git(src, "add", "-A")
+        self.git(src, "commit", "-qm", "First")
+        self.git(TMP, "clone", "-q", str(src), str(copy))
+        old = updater.ROOT
+        updater.ROOT = copy
+        try:
+            self.assertFalse(updater.status()["available"])
+            (src / "features" / "new.txt").write_text("new")
+            self.git(src, "add", "-A")
+            self.git(src, "commit", "-qm", "New feature")
+            self.assertEqual(updater.status()["changes"], ["New feature"])
+
+            class J:
+                def step(self, *a):
+                    pass
+            r = updater.apply(self.app, J())
+            self.assertEqual((r["updated"], r["restart"]), (True, False))       # features: no restart
+            (src / "mediavideo" / "x.py").write_text("a = 2\n")
+            self.git(src, "commit", "-qam", "Engine")
+            self.assertTrue(updater.apply(self.app, J())["restart"])             # engine: restarts itself
+            self.assertFalse(updater.apply(self.app, J())["updated"])
+        finally:
+            updater.ROOT = old
+
+
+class Files(unittest.TestCase):
+    def test_no_secrets_or_client_videos_in_the_repository(self):
+        for f in ROOT.rglob("*"):
+            if f.is_file() and not {".venv", ".git", "__pycache__"} & set(f.relative_to(ROOT).parts):
+                self.assertNotIn(f.suffix.lower(), (".mp4", ".mov", ".mkv"), f.name)
+                if f.suffix in (".py", ".js", ".json", ".md", ".yml") and f.name != Path(__file__).name:
+                    self.assertIsNone(re.search(r"sk_[0-9a-f]{32,}|xi-api-key['\"]?\s*[:=]\s*['\"][0-9a-f]{20,}", f.read_text(encoding="utf-8")), f.name)
+
+
+def tearDownModule():
+    if hasattr(Base, "app"):
+        Base.app.stop()
+        Base.thread.join(10)
+    shutil.rmtree(TMP, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

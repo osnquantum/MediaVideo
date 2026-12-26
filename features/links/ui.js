@@ -1,0 +1,11 @@
+import {h, icon, call, toast, guard, dialog, field, add, fill} from '/web/lib.js';
+
+export default async function (app, root) {
+  let links = (await call('links/links')).links; const list = h('div.list'), input = h('input', {placeholder: 'https://', 'aria-label': 'Link to a file', onkeydown: e => { if (e.key === 'Enter') bring.click(); }});
+  const bring = h('button.main', {style: 'width:100%;margin-top:8px', onclick: guard(async () => { const url = input.value.trim(); if (!url) return input.focus(); bring.disabled = true; try { const r = await app.job(call('links/import', {url})); input.value = ''; await app.refresh(); toast(`${r.name} was added to Media.`); } finally { bring.disabled = false; } })}, icon('down'), 'Bring in this file');
+  const save = async () => { links = (await call('links/save_links', {links})).links; draw(); };
+  const change = i => { const l = {...(links[i] || {name: '', url: 'https://'})}; dialog(i == null ? 'Add a link' : 'Change link', [field({type: 'text', label: 'Name'}, l.name, v => { l.name = v; }), field({type: 'text', label: 'Address'}, l.url, v => { l.url = v; })], [['Cancel', () => {}], ['Save link', async () => { document.activeElement?.blur(); if (!/^https?:\/\/\S+\.\S+/.test(l.url)) throw new Error('Write the full address, starting with https://'); i == null ? links.push(l) : links[i] = l; await save(); }, 'main']]); };
+  const draw = () => fill(list, ...(links.length ? links.map((l, i) => h('div', h('a.t', {href: l.url, target: '_blank', rel: 'noopener noreferrer', title: l.url}, l.name), h('button.plain', {onclick: () => change(i)}, 'Change'), h('button.plain.icon.danger', {'aria-label': `Remove ${l.name}`, onclick: guard(async () => { links.splice(i, 1); await save(); })}, icon('trash')))) : [h('p.empty', 'Save links you use often: your Drive folder, ElevenLabs, TikTok or your website.')]));
+  add(root, h('label.small.dim', 'Link to a video, picture or sound', input), bring, h('p.small.dim', {style: 'margin-top:10px'}, 'Works with Google Drive files (shared as "Anyone with the link"), Dropbox and direct file links. TikTok, YouTube and Facebook pages are not files, so download your own video there first.'),
+    h('h3', 'My links'), list, h('button', {style: 'width:100%;margin-top:8px', onclick: () => change()}, icon('plus'), 'Add a link')); draw();
+}
