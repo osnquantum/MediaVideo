@@ -1,7 +1,7 @@
-{"name": "Final check", "version": "1.1", "order": 60, "icon": "check",
+{"name": "Final check", "version": "1.2", "order": 60, "icon": "check",
  "description": "Checks the video before you post it, and lets Claude Desktop do the final touch-up on this computer.",
  "settings": [
-  {"key": "drive", "label": "Put a check copy in Google Drive when a video is made", "type": "bool", "default": true, "help": "In 3_For_Claude_Review: a small video, pictures and the project. Claude can then check it from any chat with Google Drive."},
+  {"key": "drive", "label": "Put a check copy in Google Drive when a video is made", "type": "bool", "default": true, "help": "In 3_For_Claude_Review: the video in parts under 10 MB, pictures and the project. Claude can then check it from any chat with Google Drive."},
   {"key": "edit", "label": "Claude may change projects", "type": "bool", "default": true, "help": "Off: Claude can only look and give advice. Every change can be undone."},
   {"key": "make", "label": "Claude may make the finished video", "type": "bool", "default": true}
  ]}

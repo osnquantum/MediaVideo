@@ -5,9 +5,11 @@ import shutil
 import sys
 import threading
 import time
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+from mediavideo.parts import split_video
 from mediavideo.util import VIDEO_EXT, data_dir, open_path, read_json, run, safe_name, write_json
 
 
@@ -76,6 +78,8 @@ def register(api):
             raise RuntimeError("Choose the main folder in the Watch folder settings first.")
         f = {"base": b, "raw": b / "1_Raw_Upload", "ready": b / "2_Ready_to_Post", "review": b / "3_For_Claude_Review", "manifest": b / "_processed.json"}
         if create:
+            if not b.exists() and not b.parent.is_dir():        # never make up a folder while Google Drive is closed
+                raise RuntimeError("The main folder is not on this computer right now. Is Google Drive open and signed in?")
             for k in ("raw", "ready", "review"):
                 f[k].mkdir(parents=True, exist_ok=True)
         return f
@@ -83,7 +87,10 @@ def register(api):
     def same(key):
         """Windows and Mac write folder names differently, so only the file itself counts: name, size and time."""
         name, *rest = key.split("|")
-        return "|".join([name.replace("\\", "/").rsplit("/", 1)[-1], *rest])
+        return "|".join([unicodedata.normalize("NFC", name.replace("\\", "/").rsplit("/", 1)[-1]), *rest])
+
+    def made_files(f):
+        return f["base"] / "4_MediaVideo_Projects" / "made"
 
     def is_raw(p, raw):
         """Small copies that were made for Claude are not raw videos."""
@@ -93,12 +100,15 @@ def register(api):
 
     def new_files(f):
         man, out = {same(k) for k in read_json(f["manifest"], {})}, []
+        for other in made_files(f).glob("*.json"):              # every computer keeps its own list
+            man |= {same(k) for k in read_json(other, {})}
+        taken, mark = (api.use("share.claimed") or set)(), api.use("share.mark")
         for p in sorted(f["raw"].rglob("*")):
             if not is_raw(p, f["raw"]) or not p.is_file():
                 continue
             s = p.stat()
             key = f"{p.relative_to(f['raw'])}|{s.st_size}|{int(s.st_mtime)}"
-            if same(key) not in man and s.st_size > 0:
+            if same(key) not in man and s.st_size > 0 and not (taken and mark(same(key)) in taken):
                 out.append((key, p))
         return out
 
@@ -110,7 +120,9 @@ def register(api):
     def status(f, text):
         info["note"] = text
         try:
-            (f["base"] / "STATUS - MediaVideo.txt").write_text(f"MediaVideo\n{text}\nLast updated: {datetime.now():%Y-%m-%d %H:%M}\n", encoding="utf-8")
+            more = (api.use("share.others") or list)()
+            name = f"STATUS - MediaVideo ({safe_name(api.app.settings.device()['name'])}).txt" if more else "STATUS - MediaVideo.txt"
+            (f["base"] / name).write_text(f"MediaVideo\n{text}\nLast updated: {datetime.now():%Y-%m-%d %H:%M}\n", encoding="utf-8")
         except OSError:
             pass
 
@@ -118,11 +130,11 @@ def register(api):
         d = f["review"] / safe_name(src.stem)
         (d / "parts").mkdir(parents=True, exist_ok=True)
         proxy = data_dir() / "cache" / item["proxy"]
-        run(["-i", proxy, "-c", "copy", "-f", "segment", "-segment_time", "60", "-reset_timestamps", "1", d / "parts" / "part_%03d.mp4"])
+        rows = split_video(proxy, d / "parts")
         gap = max(3.0, item["dur"] / 120)
         run(["-i", proxy, "-an", "-vf", f"fps=1/{gap:.3f},scale=320:-2,tile=4x4", "-q:v", "4", d / "contact_sheet_%02d.jpg"])
         (d / "info.json").write_text(json.dumps({"source_file": src.name, "duration_seconds": round(item["dur"], 1),
-                                                 "resolution": f"{item['w']}x{item['h']}"}, indent=2, ensure_ascii=False), encoding="utf-8")
+                                                 "resolution": f"{item['w']}x{item['h']}", "parts": rows}, indent=2, ensure_ascii=False), encoding="utf-8")
 
     def make(job, group, f):
         build = api.use("autopromo.build")
@@ -169,6 +181,11 @@ def register(api):
             for g in groups:
                 if api.stopped.is_set():
                     break
+                keys = [same(k) for k, _ in g]
+                claim, release = api.use("share.claim"), api.use("share.release")
+                if claim and not claim(keys, api.stopped):
+                    notes.append(f"{g[0][1].name} is being made on another computer.")
+                    continue
                 row = {"time": datetime.now().isoformat(timespec="seconds")}
                 try:
                     out, n = make(job, g, f)
@@ -177,6 +194,8 @@ def register(api):
                     row.update(status="done", output=out)
                 except Exception as e:
                     if job.cancelled or api.stopped.is_set():
+                        if release:
+                            release(keys)
                         break
                     failed.append(f"{g[0][1].name}: {e}")
                     row.update(status="failed", error=str(e)[-300:])
@@ -184,6 +203,11 @@ def register(api):
                 for k, _ in g:
                     man[k] = row
                 write_json(f["manifest"], man)
+                own = made_files(f) / f"{api.app.settings.device()['key']}.json"
+                own.parent.mkdir(parents=True, exist_ok=True)
+                write_json(own, dict(read_json(own, {}), **{k: row for k in keys}))
+                if release:
+                    release(keys)
             info["waiting"] = []
             if groups:
                 status(f, f"FINISHED: {', '.join(made)}" if made and not failed else f"PROBLEM: {'; '.join(failed)}" if failed else "STOPPED")

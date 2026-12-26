@@ -4,8 +4,11 @@ from __future__ import annotations
 import copy
 import math
 import os
+import platform
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -19,6 +22,16 @@ ID_RE = re.compile(r"^[a-z0-9_]{4,40}$")
 
 def new_id(prefix):
     return f"{prefix}_{uuid.uuid4().hex[:10]}"
+
+
+def computer_name():
+    name = ""
+    if sys.platform == "darwin":            # the network name of a Mac can be just a number
+        try:
+            name = subprocess.run(["scutil", "--get", "ComputerName"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return (name or platform.node().split(".")[0] or "Computer")[:40]
 
 
 class Settings:
@@ -36,6 +49,15 @@ class Settings:
             self.data.setdefault(name, {}).update(values)
             write_json(self.path, self.data, private=True)
 
+    def device(self):
+        """This computer's own name, used where several computers share one Google Drive folder."""
+        d = self.section("device")
+        if not d.get("key"):
+            name = computer_name()
+            d = {"name": name, "key": f"{safe_name(name, 'computer')[:24]}_{uuid.uuid4().hex[:6]}"}
+            self.update("device", d)
+        return d
+
 
 class Library:
     def __init__(self):
@@ -44,6 +66,7 @@ class Library:
         self.lock = threading.RLock()
         self.items = read_json(self.path, {})
         self.preparing = {}
+        self.fetch = None               # a feature may bring preview copies that another computer already made
         self._builtin()
 
     def _builtin(self):
@@ -96,6 +119,12 @@ class Library:
             self.save()
             return dict(item)
 
+    def put(self, item):
+        """A file that another computer added, with the same id as there."""
+        with self.lock:
+            self.items[item["id"]] = item
+            self.save()
+
     def update(self, mid, **values):
         with self.lock:
             if mid in self.items:
@@ -130,6 +159,12 @@ class Library:
             raise RuntimeError("This file is not in the library any more.")
         if it.get("ready"):
             return {"media": mid}
+        got = self.fetch(it) if self.fetch else None
+        if got:
+            self.update(mid, **got)
+            return {"media": mid}
+        if not Path(it["path"]).exists():
+            raise RuntimeError(f"{it['name']} is not on this computer yet.")
         cache = self.dir / "cache"
         if it["kind"] == "video":
             proxy = f"{mid}_proxy.mp4"
@@ -179,7 +214,7 @@ class Projects:
         p.update(extra)
         return self.save(p)
 
-    def save(self, p, checked=False, outside=False):
+    def save(self, p, checked=False, outside=None, updated=None):
         with self.lock:
             f = self._file(p["id"])
             now = read_json(f, None)
@@ -187,8 +222,9 @@ class Projects:
             if checked and now and now.get("rev", 0) != p.get("rev", 0):
                 raise Changed("This project was changed somewhere else.")
             p["rev"] = (now or p).get("rev", 0) + 1
-            p["updated"] = time.time()
+            p["updated"] = updated or time.time()
             if outside:
+                p["by"] = outside if isinstance(outside, str) else "Claude"
                 self.touched[p["id"]] = p["rev"]
             write_json(f, p)
         return p
@@ -210,4 +246,12 @@ class Projects:
         return sorted(rows, key=lambda r: -r["updated"])
 
     def remove(self, pid):
-        self._file(pid).unlink(missing_ok=True)
+        """Moved to the folder "removed", so a mistake can be put right by hand."""
+        with self.lock:
+            f = self._file(pid)
+            if f.exists():
+                (self.dir / "removed").mkdir(exist_ok=True)
+                os.replace(f, self.dir / "removed" / f.name)
+
+    def was_removed(self, pid):
+        return (self.dir / "removed" / f"{pid}.json").exists()

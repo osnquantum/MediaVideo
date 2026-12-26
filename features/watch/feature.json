@@ -1,8 +1,8 @@
-{"name": "Watch folder", "version": "1.2", "order": 50, "icon": "folder", "restart_on_settings": true,
+{"name": "Watch folder", "version": "1.3", "order": 50, "icon": "folder", "restart_on_settings": true,
  "description": "Watches a folder (for example in Google Drive). New raw videos become finished promos without anyone at the computer.",
  "settings": [
   {"key": "folder", "label": "Main folder", "type": "text", "default": "", "help": "The folder that holds 1_Raw_Upload and 2_Ready_to_Post. Leave empty to find \"Mayas Auto\" in Google Drive."},
-  {"key": "auto", "label": "Start by itself when a new video arrives", "type": "bool", "default": false, "help": "Turn this on for one computer only, and close the old Mayas Auto Promo app there."},
+  {"key": "auto", "label": "Start by itself when a new video arrives", "type": "bool", "default": false, "help": "Several computers may do this together: each new video is made once. Close the old Mayas Auto Promo app."},
   {"key": "mode", "label": "New videos", "type": "choice", "default": "per_video", "options": [["per_video", "One promo for each video"], ["combine", "One promo from all new videos"]]},
   {"key": "save_ready", "label": "Also save videos from the editor in 2_Ready_to_Post", "type": "bool", "default": true},
   {"key": "review", "label": "Save small review copies in 3_For_Claude_Review", "type": "bool", "default": true},

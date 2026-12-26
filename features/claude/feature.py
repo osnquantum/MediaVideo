@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from mediavideo import render
+from mediavideo.parts import split_video
 from mediavideo.store import new_id
 from mediavideo.text import STYLE, strip_tags
 from mediavideo.util import ROOT, data_dir, num, read_json, run, run_progress, safe_name, write_json
@@ -350,19 +351,22 @@ def register(api):
         d = review_folder(p)
         d.mkdir(parents=True, exist_ok=True)
         dur = max(1.0, render.project_end(p))
-        rate = int(min(1500, 8.0e6 * 8 / dur / 1000 - 100))                 # stays under the 10 MB that Claude can open from Drive
         tmp = data_dir() / "tmp" / f"drive_{job.id}.mp4"
         try:
-            job.step("Small copy for the check")
-            run_progress(["-i", video, "-vf", "scale='if(gt(iw,ih),-2,540)':'if(gt(iw,ih),540,-2)'", "-c:v", "libx264", "-preset", "veryfast", "-b:v", f"{rate}k",
-                          "-maxrate", f"{rate}k", "-bufsize", f"{rate * 2}k", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", tmp], dur, None)
+            job.step("Check copy for Google Drive")
+            source = video
+            if Path(video).stat().st_size > 60_000_000:                       # a long video: a lighter copy is enough for the check
+                source = tmp
+                run_progress(["-i", video, "-vf", "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)'", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26", "-g", "60",
+                              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", tmp], dur, None)
+            rows = split_video(source, d, "video")                           # parts under 10 MB, which Claude can open; only changed parts are uploaded again
+            run(["-i", video, "-an", "-vf", f"fps={12 / dur:.5f},scale=360:-2,tile=4x3", "-frames:v", "1", "-q:v", "4", d / "pictures.jpg"])
             job.step("Checking the video")
             found = chk.plan_checks(p, app.lib)
             more, facts = chk.finished_checks(p, app.lib, video)
             for old in d.glob("claude_changes*.json"):                      # corrections for an earlier version
                 old.replace(d / f"old_{int(time.time())}_{old.name}")
-            shutil.copyfile(tmp, d / "check_video.mp4")
-            info = dict(describe({"id": p["id"]}), rev=p.get("rev", 0), check=found + more, facts=facts, made=time.strftime("%Y-%m-%d %H:%M"),
+            info = dict(describe({"id": p["id"]}), rev=p.get("rev", 0), check=found + more, facts=facts, parts=rows, made=time.strftime("%Y-%m-%d %H:%M"),
                         how_to_answer={"file": "claude_changes.json in this folder", "content": {"project": p["id"], "note": "what and why, in plain words",
                                                                                                  "changes": [{"do": "set", "clip": "<id>", "values": {}}]}})
             (d / "project.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")

@@ -52,7 +52,17 @@ Claude asks before it uses a tool the first time. Every change shows up in the o
 
 **Privacy:** the video files and the sound stay on your computer. Still pictures from the video, captions and project details are sent to Claude so that it can look at them. Only use it for videos where the people in them agreed to this.
 
-**Through Google Drive instead:** when a video is finished, MediaVideo puts a small check copy and the project in `3_For_Claude_Review` (or press **Send to Google Drive for Claude**). Ask Claude in any chat with your Google Drive to check it. Claude saves its corrections as `claude_changes.json` in the same folder. MediaVideo shows them under **Final check**, and nothing changes until you press **Use these corrections**.
+**Through Google Drive instead:** when a video is finished, MediaVideo puts the video (in parts under 10 MB, which Claude can open), pictures and the project in `3_For_Claude_Review` (or press **Send to Google Drive for Claude**). Ask Claude in any chat with your Google Drive to check it. Claude saves its corrections as `claude_changes.json` in the same folder. MediaVideo shows them under **Final check**, and nothing changes until you press **Use these corrections**.
+
+## Several computers
+
+MediaVideo keeps projects, their files and the working copies in Google Drive, in `4_MediaVideo_Projects` next to `1_Raw_Upload`. Install MediaVideo on each computer and sign in to the same Google Drive account there. When MediaVideo starts it looks in Drive first and uses what another computer already made, and after that every 15 seconds. The panel **Your computers** shows who takes part.
+
+- The same video changed on two computers at once: the newest keeps its name, the other one is saved as a copy. Nothing is lost.
+- New raw videos are made once, also when several computers watch the folder.
+- Keys and passwords stay on their own computer.
+
+## The connector
 
 The connector is `claude_connector.py`, a small local MCP server without extra parts. It only talks to MediaVideo on the same computer.
 

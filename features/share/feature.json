@@ -1,0 +1,7 @@
+{"name": "Your computers", "version": "1.0", "order": 48, "icon": "share", "restart_on_settings": true,
+ "description": "Keeps projects, their files and the working copies in Google Drive, so you can start a video on one computer and continue on another.",
+ "settings": [
+  {"key": "on", "label": "Share projects with my other computers", "type": "bool", "default": true, "help": "In the folder 4_MediaVideo_Projects, next to 1_Raw_Upload. Keys and passwords are never put there."},
+  {"key": "seconds", "label": "Look in Google Drive every (seconds)", "type": "number", "default": 15, "min": 5, "max": 600},
+  {"key": "max_mb", "label": "Largest file to copy to Google Drive (MB)", "type": "number", "default": 1500, "min": 10, "max": 50000, "help": "Videos that are already in 1_Raw_Upload are not copied again."}
+ ]}

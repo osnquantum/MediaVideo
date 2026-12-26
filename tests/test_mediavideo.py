@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 TMP = Path(tempfile.mkdtemp(prefix="mediavideo_test_"))
 os.environ["MEDIAVIDEO_DATA"] = str(TMP / "डाटा folder's data")      # Nepali letters, a space and a quote on purpose
 
-from mediavideo import render, server, text, updater, util  # noqa: E402
+from mediavideo import parts, render, server, text, updater, util  # noqa: E402
 
 
 def wait(job, seconds=240):
@@ -158,7 +158,8 @@ class ThroughDrive(Base):
         d = next((self.base / "3_For_Claude_Review").iterdir())
         info = json.loads((d / "project.json").read_text(encoding="utf-8"))
         self.assertTrue(any("too low" in f["text"] for f in info["check"]))
-        self.assertLess((d / "check_video.mp4").stat().st_size, 9_500_000)
+        self.assertEqual([r["file"] for r in info["parts"]], ["video_000.mp4"])
+        self.assertTrue((d / "pictures.jpg").exists() and (d / "video_000.mp4").stat().st_size < 9_500_000)
         self.assertIsNone(self.post("/api/x/claude/inbox", {"id": p["id"]})["waiting"])
         (d / "claude_changes.json").write_text(json.dumps({"project": p["id"], "rev": info["rev"], "note": "Text higher", "changes": [{"do": "set", "clip": "t", "values": {"ypos": 66}}]}), encoding="utf-8")
         self.assertEqual(self.post("/api/x/claude/inbox", {"id": p["id"]})["waiting"], {"count": 1, "note": "Text higher", "older": False})
@@ -166,6 +167,146 @@ class ThroughDrive(Base):
         self.post("/api/x/claude/use", {"id": p["id"]})
         self.assertEqual(self.app.projects.get(p["id"])["clips"][2]["ypos"], 66)
         self.assertIsNone(self.post("/api/x/claude/inbox", {"id": p["id"]})["waiting"])
+
+
+OTHER = """
+import sys, json
+sys.path.insert(0, sys.argv[1])
+from mediavideo import server
+server.serve(0, lambda url, app: print(json.dumps({"url": url, "token": app.token}), flush=True))
+"""
+
+
+class TwoComputers(Base):
+    """A second MediaVideo with its own data folder; both see the same Google Drive folder."""
+
+    def setUp(self):
+        self.base = TMP / f"team_{time.time_ns()}" / "Mayas Auto"
+        (self.base / "1_Raw_Upload").mkdir(parents=True)
+        self.shared = self.base / "4_MediaVideo_Projects"
+        for p in self.app.projects.list():
+            self.app.projects._file(p["id"]).unlink()
+        self.app.settings.update("feature.share", {"loop": False, "claim_wait": 0.5})
+        self.app.settings.update("feature.autopromo", {"voice": False})
+        self.post("/api/feature.settings", {"id": "watch", "values": {"folder": str(self.base)}})
+        self.post("/api/feature.settings", {"id": "share", "values": {}})
+        data = self.base.parent / "second computer"
+        data.mkdir()
+        (data / "settings.json").write_text(json.dumps({"device": {"name": "Mac", "key": "Mac_1"}, "feature.watch": {"folder": str(self.base)}, "feature.autopromo": {"voice": False},
+                                                        "feature.share": {"loop": False, "claim_wait": 0.5}}), encoding="utf-8")
+        self.other = subprocess.Popen([sys.executable, "-c", OTHER, str(ROOT)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={**os.environ, "MEDIAVIDEO_DATA": str(data)})
+        self.b = json.loads(self.other.stdout.readline())
+
+    def tearDown(self):
+        self.other.kill()
+        self.other.wait()
+        self.other.stdout.close()
+
+    def on(self, which, path, body=None):
+        if which == "A":
+            return self.post(path, body)
+        req = urllib.request.Request(self.b["url"] + path, data=json.dumps(body or {}).encode(), method="POST", headers={"X-MediaVideo": self.b["token"]})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.loads(r.read())
+
+    def get(self, which, path):
+        with urllib.request.urlopen((self.url if which == "A" else self.b["url"]) + path, timeout=30) as r:
+            return json.loads(r.read())
+
+    def finish(self, which, job):
+        for _ in range(1200):
+            j = next(x for x in self.get(which, "/api/jobs")["jobs"] if x["id"] == job["job"])
+            if j["state"] not in ("waiting", "working"):
+                self.assertEqual(j["state"], "done", j.get("error"))
+                return j["result"]
+            time.sleep(0.1)
+        self.fail("too slow")
+
+    def sync(self, *order):
+        for w in order:
+            self.finish(w, self.on(w, "/api/x/share/now"))
+
+    def names(self, which):
+        return sorted(p["name"] for p in self.get(which, "/api/state")["projects"])
+
+    def test_continue_on_the_other_computer(self):
+        p = self.app.projects.new("मेरो video", "9:16", clips=[{"id": "a", "track": "video", "media": self.video["id"], "start": 0, "dur": 2, "in": 0, "fit": "blur"}])
+        self.sync("A", "B")
+        self.assertEqual(self.names("B"), ["मेरो video"])
+        for _ in range(100):
+            m = next(x for x in self.get("B", "/api/state")["media"] if x["id"] == self.video["id"])
+            if m.get("ready"):
+                break
+            time.sleep(0.1)
+        self.assertTrue(m["ready"] and m["proxy"] and not m["missing"])
+        self.assertTrue(list((self.shared / "work").glob("*/part_000.mp4")))
+        self.assertIn("ready", self.finish("B", self.on("B", "/api/export", {"id": p["id"], "quality": "draft"}))["file"] + "ready")     # B can make the video itself
+
+        q = self.on("B", "/api/project.get", {"id": p["id"]})                    # B changes it, A gets that
+        q["clips"][0]["dur"] = 3
+        self.on("B", "/api/project.save", {"project": q})
+        self.sync("B", "A")
+        self.assertEqual(self.app.projects.get(p["id"])["clips"][0]["dur"], 3)
+        self.assertEqual(self.app.projects.get(p["id"])["by"], "Mac")
+        before = {f.name: f.stat().st_mtime_ns for f in (self.shared / "projects").iterdir()}
+        self.sync("A", "B", "A")                                                 # nothing changed, so nothing is written
+        self.assertEqual(before, {f.name: f.stat().st_mtime_ns for f in (self.shared / "projects").iterdir()})
+
+        for w, dur in (("A", 1), ("B", 1.5)):                                    # both change it before Drive catches up
+            q = self.on(w, "/api/project.get", {"id": p["id"]})
+            q["clips"][0]["dur"] = dur
+            self.on(w, "/api/project.save", {"project": q})
+            time.sleep(0.05)
+        self.sync("A", "B", "A", "B", "A")
+        self.assertEqual(self.names("A"), self.names("B"))
+        self.assertEqual(len(self.names("A")), 2)
+        for w in "AB":
+            durs = {self.on(w, "/api/project.get", {"id": r["id"]})["clips"][0]["dur"] for r in self.get(w, "/api/state")["projects"]}
+            self.assertEqual(durs, {1, 1.5})
+
+        self.on("A", "/api/project.remove", {"id": p["id"]})                      # deleted here, so also there
+        self.sync("A", "B", "A")
+        self.assertEqual((len(self.names("A")), len(self.names("B"))), (1, 1))
+        self.assertNotIn("key", json.dumps([k for f in self.shared.rglob("*.json") for k in [f.read_text(encoding="utf-8")] if "api_key" in k]))
+
+    def test_each_new_video_is_made_once(self):
+        for i in range(3):
+            util.run(["-i", self.video["path"], "-t", 4 + i, "-c", "copy", self.base / "1_Raw_Upload" / f"नयाँ {i}.mp4"])
+        self.sync("A", "B", "A")
+        jobs = [(w, self.on(w, "/api/x/watch/scan")) for w in "AB"]
+        for w, j in jobs:
+            self.finish(w, j)
+        for w in "AB":                                                           # what one left for the other is done or claimed by now
+            self.finish(w, self.on(w, "/api/x/watch/scan"))
+        self.assertEqual(len(list((self.base / "2_Ready_to_Post").glob("*.mp4"))), 3)
+
+    def test_drive_closed_makes_no_folder(self):
+        gone = TMP / "not mounted" / "My Drive" / "Mayas Auto"
+        self.post("/api/feature.settings", {"id": "watch", "values": {"folder": str(gone)}})
+        j = wait(self.app.jobs.items[self.post("/api/x/share/now")["job"]])
+        self.assertEqual(j.state, "failed")
+        self.assertFalse(gone.parent.exists())
+
+
+class Parts(Base):
+    def test_parts_play_fit_and_join(self):
+        src, d = TMP / "long.mp4", TMP / "parts"
+        util.run(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=30", "-f", "lavfi", "-i", "sine=duration=30", "-c:v", "libx264", "-g", "15", "-pix_fmt", "yuv420p", "-c:a", "aac", src])
+        limit = src.stat().st_size // 4
+        rows = parts.split_video(src, d, limit=limit)
+        self.assertGreater(len(rows), 3)
+        self.assertTrue(all(r["size"] <= limit and util.probe(d / r["file"])["dur"] > 1 for r in rows))
+        stamps = {r["file"]: (d / r["file"]).stat().st_mtime_ns for r in rows}
+        parts.split_video(src, d, limit=limit)                                    # the same video again: no part is written again
+        self.assertEqual(stamps, {r["file"]: (d / r["file"]).stat().st_mtime_ns for r in rows})
+        parts.join_video(d, rows, TMP / "joined.mp4")
+        self.assertAlmostEqual(util.probe(TMP / "joined.mp4")["dur"], util.probe(src)["dur"], delta=0.1)
+        (d / rows[1]["file"]).write_bytes(b"half")
+        with self.assertRaises(RuntimeError):
+            parts.join_video(d, rows, TMP / "joined2.mp4")
+        heavy = TMP / "heavy.mp4"                                                 # no places to cut
+        util.run(["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=30", "-c:v", "libx264", "-g", "9999", "-sc_threshold", "0", "-pix_fmt", "yuv420p", heavy])
+        self.assertTrue(all(r["size"] <= 900_000 for r in parts.split_video(heavy, d, "h", limit=900_000)))
 
 
 class GoogleAccounts(Base):

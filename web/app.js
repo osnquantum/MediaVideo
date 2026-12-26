@@ -63,7 +63,7 @@ class App {
           this.waits.get(j.id)?.tick?.(j);
         }
         this.seen = new Map(d.jobs.map(j => [j.id, j.state]));
-        if (need || (this.state && d.revision !== this.state.revision)) { await this.refresh(); this.redraw(); }
+        this.news ??= d.news; if (need || (this.state && (d.revision !== this.state.revision || d.news !== this.news))) { this.news = d.news; await this.refresh(); if (this.project) this.redraw(); else if (!document.querySelector('dialog[open]')) this.home(); }
         if (this.project && d.touched?.[this.project.id] > (this.project.rev || 0) && !this.saving) await this.takeOver();
         for (const [k, text] of Object.entries(d.notices || {})) if (!(this.told ||= new Set()).has(k + text)) { this.told.add(k + text); toast(text, false, 9000); }
         this.drawJobs();
@@ -119,7 +119,7 @@ class App {
       const p = await call('project.get', {id}); if (this.project?.id !== id || p.rev === this.project.rev) return;
       const before = JSON.stringify(this.project); await this.refresh(); p.tracks ||= {}; clearTimeout(this.timer); this.dirty = false;
       if (this.past[this.past.length - 1] !== before) this.past.push(before); this.project = p; this.past.push(JSON.stringify(p)); this.future = [];
-      this.selected = new Set([...this.selected].filter(i => this.clip(i))); this.preview.fit(); this.redraw(); this.saveNote('Saved'); toast('Claude changed this video. Press Undo to go back.', false, 7000);
+      this.selected = new Set([...this.selected].filter(i => this.clip(i))); this.preview.fit(); this.redraw(); this.saveNote('Saved'); toast(p.by && p.by !== 'Claude' ? `Newer version from ${p.by}. Press Undo to go back to yours.` : 'Claude changed this video. Press Undo to go back.', false, 7000);
     } finally { this.taking = false; }
   }
   saveNote(t) { if (this.note) this.note.textContent = t; }

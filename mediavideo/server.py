@@ -36,6 +36,7 @@ class App:
         self.features = Features(self)
         self.exit_code = 0
         self.httpd = None
+        self.news = 0                   # goes up when projects or files came in from outside, so the page looks again
         self.notices = {}               # short messages that the open page shows once
         oldapp.bring_over(self)
         self.features.load_all()
@@ -329,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, app.state())
         if u.path == "/api/jobs":
             return self._send(200, {"jobs": app.jobs.views(), "revision": app.features.revision, "boot": app.token[:6],
-                                    "touched": app.projects.touched, "notices": app.notices})
+                                    "touched": app.projects.touched, "news": app.news, "notices": app.notices})
         self._send(404, {"error": "Not found"})
 
     def _webv(self):
