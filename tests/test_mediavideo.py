@@ -123,6 +123,57 @@ class Video(Base):
         f = Path(job.result["folder"]) / job.result["file"]
         self.assertTrue(f.exists() and f.with_name(f.stem + "_cover.jpg").exists() and f.with_name(f.stem + "_post_text.txt").exists())
 
+    def test_interview_cut_arranged_with_captions_effects_and_contact(self):
+        # a talk with pauses, "umm" and a repeat; the speech-to-text answer is given here, so no internet is needed
+        v = TMP / "interview अन्तर्वार्ता.mp4"
+        burst = "+".join(f"between(t,{a},{b})" for a, b in ((0.5, 2.0), (3.5, 6.0), (7.5, 10.0), (11.5, 13.5), (15.0, 17.0)))
+        util.run(["-f", "lavfi", "-i", "testsrc2=size=720x1280:rate=30:duration=18", "-f", "lavfi", "-i",
+                  f"aevalsrc='0.4*sin(2*PI*300*t)*({burst})':s=48000:d=18", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", v])
+        it = self.app.add_media(v, copy_file=True, prepare=False)
+        self.app.lib.prepare(it["id"])
+
+        def w(text, a, b):
+            return {"text": text, "start": a, "end": b, "type": "word"}
+        words = [w("उम्म", 0.5, 0.9), w("नमस्ते,", 1.0, 1.4), w("म", 1.45, 1.6), w("माया", 1.65, 2.0),
+                 w("पिम्पल", 3.5, 4.0), w("र", 4.05, 4.2), w("दागको", 4.25, 4.8), w("समस्या", 4.85, 5.4), w("हुन्छ।", 5.45, 6.0),
+                 w("तर", 7.5, 7.8), w("तर", 7.85, 8.1), w("धेरैलाई", 8.2, 8.8), w("थाहा", 8.9, 9.3), w("छैन", 9.35, 9.6), w("किन?", 9.65, 10.0),
+                 w("हामीसँग", 11.5, 12.1), w("दस", 12.15, 12.4), w("वर्षको", 12.45, 12.9), w("अनुभव", 12.95, 13.3), w("छ।", 13.32, 13.5),
+                 w("आजै", 15.0, 15.5), w("मेसेज", 15.55, 16.2), w("गर्नुहोस्।", 16.25, 17.0)]
+        voice = self.app.features.active["voice"]
+        real = voice.services["voice.transcribe"]
+        voice.services["voice.transcribe"] = lambda path, verbatim=False: {"words": words}
+        try:
+            r = self.post("/api/x/autopromo/make", {"media": [it["id"]], "kind": "interview"})
+            job = wait(self.app.jobs.items[r["job"]])
+        finally:
+            voice.services["voice.transcribe"] = real
+        self.assertEqual(job.state, "done", job.error)
+        p = self.app.projects.get(job.result["project"])
+        main = sorted((c for c in p["clips"] if c["track"] == "video" and not c.get("noLogo")), key=lambda c: c["start"])
+        self.assertLess(sum(c["dur"] for c in main), 14.0)                       # pauses, umm and the greeting are gone
+        self.assertLess(main[0]["in"], 10.0)
+        self.assertGreater(main[0]["in"], 7.0)                                   # the question opens the video
+        self.assertTrue(all(c.get("clean") and c.get("enhance") for c in main))
+        texts = [c["text"] for c in sorted((c for c in p["clips"] if c["track"] == "text"), key=lambda c: c["start"])]
+        self.assertNotIn("उम्म", " ".join(texts))
+        self.assertNotIn("तर तर", " ".join(texts))
+        self.assertTrue(any("9851401623" in t for t in texts), texts)        # phone and address during the CTA
+        self.assertGreaterEqual({c["media"] for c in p["clips"] if c["track"] == "sfx"}, {"builtin_sfx_whoosh", "builtin_sfx_ding"})
+        job = wait(self.app.jobs.items[self.post("/api/export", {"id": p["id"], "quality": "draft"})["job"]])
+        self.assertEqual(job.state, "done", job.error)
+
+    def test_voice_over_promo_has_effects_type_and_clean_sound(self):
+        r = self.post("/api/x/autopromo/make", {"media": [self.video["id"]], "kind": "training"})
+        job = wait(self.app.jobs.items[r["job"]])
+        self.assertEqual(job.state, "done", job.error)
+        p = self.app.projects.get(job.result["project"])
+        self.assertTrue(p["script"].startswith("training"))
+        self.assertIn("builtin_sfx_ding", {c["media"] for c in p["clips"] if c["track"] == "sfx"})
+        self.assertTrue(all(c.get("clean") for c in p["clips"] if c["track"] == "video" and not c.get("noLogo")))
+        out = TMP / "effects.mp4"
+        render.render(p, self.app.lib, out, quality="draft")
+        self.assertGreater(util.probe(out)["dur"], 3)
+
     def test_watch_folder_makes_each_video_once(self):
         base = TMP / "Mayas Auto"
         (base / "1_Raw_Upload").mkdir(parents=True)
@@ -594,6 +645,32 @@ class Internet(unittest.TestCase):
     def test_trusted_websites_are_known(self):
         import ssl
         self.assertGreater(len(ssl.create_default_context().get_ca_certs()), 20)
+
+
+class Speech(unittest.TestCase):
+    def test_umm_repeats_pauses_and_order(self):
+        from mediavideo import speech
+        t, words = 0.0, []
+        for x in ["उम्म", 0.4, "नमस्ते,", "म", "माया", "हुँ।", 1.2, "धेरैलाई", "पिम्पल", "र", "दागको", "समस्या", "हुन्छ।", 0.9, "अँ", 0.3, "तर", "तर",
+                  "धेरैलाई", "थाहा", "छैन", "थाहा", "छैन", 1.5, "किन", "आउँछ?", 1.0, "पहिले", "छाला", "हेर्ने,", "अनि", "मिल्दो", "ट्रिटमेन्ट", "गर्नुपर्छ।", 0.8,
+                  "हामीसँग", "दस", "वर्षको", "अनुभव", "छ।", 0.8, "अनि", "छाला", "चम्किलो", "र", "ग्लो", "हुन्छ।", 1.0, "आजै", "मेसेज", "गर्नुहोस्।"]:
+            if isinstance(x, float):
+                t += x
+                continue
+            words.append({"text": x, "start": t, "end": t + 0.32, "type": "word"})
+            t += 0.38
+        kept = speech.clean_words(words)
+        text = " ".join(w["text"] for w in kept)
+        self.assertNotIn("उम्म", text)
+        self.assertNotIn("तर तर", text)
+        self.assertEqual(text.count("थाहा छैन"), 1)
+        self.assertIn("हुँ", text)                                      # a real word, not a filler
+        order = speech.arrange(speech.sentences(kept))
+        self.assertEqual([speech.ROLES[r] for r, _ in order], ["Hook", "Problem", "Education", "Proof", "Benefit", "CTA"])
+        self.assertTrue(order[0][1]["text"].endswith("?"))
+        self.assertFalse(any("नमस्ते" in x["text"] for _, x in order))
+        self.assertEqual(len(speech.segments(order[0][1]["words"])), 3)    # the pauses inside the hook are cut out
+        self.assertEqual(speech.speech_parts(10, [(2.0, 3.0), (6.0, 7.5)]), [[0.0, 2.15], [2.85, 6.15], [7.35, 10]])
 
 
 class Files(unittest.TestCase):

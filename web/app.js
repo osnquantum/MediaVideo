@@ -131,7 +131,7 @@ class App {
     const main = this.project.clips.filter(c => c.track === 'video').sort((a, b) => (a.start + (before.get(a.id) ? 0 : -1e-4)) - (b.start + (before.get(b.id) ? 0 : -1e-4)) || 0);
     let t = 0; for (const c of main) { c.start = round(t); t += c.dur; }
     const now = this.layout();
-    for (const c of this.project.clips) if (['text', 'overlay', 'voice'].includes(c.track) && !this.moving?.has(c.id)) {
+    for (const c of this.project.clips) if (['text', 'overlay', 'voice', 'sfx'].includes(c.track) && !this.moving?.has(c.id)) {
       for (const [id, o] of before) if (c.start >= o.start - .02 && c.start < o.start + o.dur - .02) {
         const n = now.get(id); if (!n) break; const fitted = c.start + c.dur <= o.start + o.dur + .02;
         c.start = round(Math.max(0, c.start + n.start - o.start)); if (c.track === 'text' && fitted && c.start + c.dur > n.start + n.dur) c.dur = round(Math.max(.4, n.start + n.dur - c.start)); break;
@@ -159,11 +159,11 @@ class App {
     if (!add) { if (id && this.selected.size === 1 && this.selected.has(id)) return; this.selected.clear(); } if (id) this.selected.has(id) && add ? this.selected.delete(id) : this.selected.add(id);
     this.timeline.lanes.querySelectorAll('.clip').forEach(n => n.classList.toggle('on', this.selected.has(n.dataset.id))); this.panelInspector(); this.preview.playing || this.preview.draw();
   }
-  fits(c, track) { if (!track) return false; if (c.track === 'text' || track === 'text') return track === c.track; const m = this.media(c.media); return m && (['voice', 'music'].includes(track) ? m.kind === 'audio' : m.kind !== 'audio'); }
+  fits(c, track) { if (!track) return false; if (c.track === 'text' || track === 'text') return track === c.track; const m = this.media(c.media); return m && (['voice', 'sfx', 'music'].includes(track) ? m.kind === 'audio' : m.kind !== 'audio'); }
 
   addMedia(id, opt = {}) {
     const m = this.media(id); if (!m) return; const t = this.preview.t, main = this.project.clips.filter(c => c.track === 'video');
-    const track = opt.track || (m.kind === 'audio' ? (/music/i.test(m.name) || m.dur > 25 ? 'music' : 'voice') : m.id.startsWith('builtin_logo') ? 'overlay' : 'video');
+    const track = opt.track || (m.kind === 'audio' ? (m.id.startsWith('builtin_sfx') ? 'sfx' : /music/i.test(m.name) || m.dur > 25 ? 'music' : 'voice') : m.id.startsWith('builtin_logo') ? 'overlay' : 'video');
     const c = {id: uid(), track, media: id, start: opt.start ?? (track === 'video' ? Math.max(0, ...main.map(x => x.start + x.dur)) : track === 'music' ? 0 : t), in: 0, dur: m.kind === 'image' ? 3 : m.dur};
     if (track === 'video') { c.fit = opt.fit || (m.h / m.w < .8 * this.project.h / this.project.w && m.kind === 'video' ? 'blur' : 'cover'); if (main.length) c.trans = {type: 'fade', dur: .35}; }
     if (track === 'overlay') { c.fit = 'box'; c.scale = 45; }
@@ -299,12 +299,12 @@ class App {
       const sees = ['video', 'overlay'].includes(c.track); add(r, h('h2', {style: 'overflow-wrap:anywhere'}, m.name));
       if (sees) {
         add(r, h('h3', 'Picture'), F({type: 'choice', label: 'Fit', options: c.track === 'overlay' ? {box: 'Small picture on top', cover: 'Fill the screen'} : {cover: 'Fill the screen', blur: 'Whole picture, blurred sides', contain: 'Whole picture, black sides'}}, 'fit', c.track === 'overlay' ? 'box' : 'cover'), R('Size (%)', 'scale', 100, 10, 300), R('Left or right', 'x', 0, -100, 100), R('Up or down', 'y', 0, -100, 100), R('See-through (%)', 'opacity', 100, 0, 100),
-          h('h3', 'Light and colour'), R('Light in dark areas', 'gamma', 100, 50, 200), R('Brightness', 'bright', 0, -40, 40), R('Contrast', 'contrast', 100, 50, 160), R('Colour', 'sat', 100, 0, 200), F({type: 'choice', label: 'Look', options: this.state.looks}, 'look', 'none'), R('Blur', 'blur', 0, 0, 30), F({type: 'bool', label: 'Sharpen (seen in the finished video)'}, 'sharpen', false),
+          h('h3', 'Light and colour'), R('Light in dark areas', 'gamma', 100, 50, 200), R('Brightness', 'bright', 0, -40, 40), R('Contrast', 'contrast', 100, 50, 160), R('Colour', 'sat', 100, 0, 200), F({type: 'choice', label: 'Look', options: this.state.looks}, 'look', 'none'), R('Blur', 'blur', 0, 0, 30), F({type: 'bool', label: 'Enhance picture: less grain, crisper (seen in the finished video)'}, 'enhance', false), F({type: 'bool', label: 'Sharpen (seen in the finished video)'}, 'sharpen', false),
           h('h3', 'Movement'), F({type: 'choice', label: 'Movement', options: this.state.motions}, 'motion', 'none'));
         const tr = c.trans || {type: 'none', dur: .35}; add(r, field({type: 'choice', label: 'Transition into this clip', options: this.state.transitions}, tr.type, done(v => { c.trans = v === 'none' ? undefined : {type: v, dur: tr.dur}; this.panelInspector(); })));
         if (tr.type !== 'none') add(r, field({type: 'range', label: 'Transition length (seconds)', min: .1, max: 1.5, step: .05, reset: .35}, tr.dur, done(v => { c.trans = {...c.trans, dur: v}; }))); if (c.track === 'video') add(r, F({type: 'bool', label: 'Hide the logo on this clip'}, 'noLogo', false));
       }
-      if (m.audio) add(r, h('h3', 'Sound'), R('Volume (%)', 'vol', 100, 0, 300), R('Fade in (seconds)', 'fadeIn', 0, 0, 5, .1), R('Fade out (seconds)', 'fadeOut', 0, 0, 5, .1), m.kind === 'audio' && F({type: 'bool', label: 'Repeat until the end of the clip'}, 'loop', false)); else if (sees) add(r, R('Fade out (seconds)', 'fadeOut', 0, 0, 3, .1));
+      if (m.audio) add(r, h('h3', 'Sound'), R('Volume (%)', 'vol', 100, 0, 300), ['video', 'overlay', 'voice'].includes(c.track) && F({type: 'bool', label: 'Remove background noise, even out the voice (heard in the finished video)'}, 'clean', false), R('Fade in (seconds)', 'fadeIn', 0, 0, 5, .1), R('Fade out (seconds)', 'fadeOut', 0, 0, 5, .1), m.kind === 'audio' && F({type: 'bool', label: 'Repeat until the end of the clip'}, 'loop', false)); else if (sees) add(r, R('Fade out (seconds)', 'fadeOut', 0, 0, 3, .1));
       if (m.kind !== 'image') add(r, h('h3', 'Speed'), field({type: 'range', label: 'Speed (1 = normal)', min: .25, max: 4, step: .05, reset: 1}, g('speed', 1), v => { const old = c.speed || 1, before = this.layout(); c.speed = v; if (!c.loop) c.dur = Math.min(c.dur * old / v, (m.dur - (c.in || 0)) / v); this.commit(before); }));
     }
     const before = () => this.layout(), num = (label, k, fn) => field({type: 'number', label, min: 0}, Math.round(c[k] * 100) / 100, v => { const b = before(); fn(v); this.commit(b); });

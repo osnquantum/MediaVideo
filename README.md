@@ -13,10 +13,11 @@ It replaces the old *Mayas Auto Promo* app and keeps all of its features. On fir
 
 | Part | What you can do |
 |---|---|
-| **Timeline** | Five tracks: text, overlay, main video, voice, music. Drag, trim, split, copy, undo, zoom, snap. The magnet closes gaps, and text and voice follow their clip. |
-| **Picture** | 13 transitions, 7 looks, light and colour, slow or fast motion, zoom movements, picture on top, blurred sides |
+| **Timeline** | Six tracks: text, overlay, main video, voice, sound effects, music. Drag, trim, split, copy, undo, zoom, snap. The magnet closes gaps, and text and voice follow their clip. |
+| **Picture** | 13 transitions, 7 looks, light and colour, enhance (less grain, crisper), slow or fast motion, zoom movements, picture on top, blurred sides |
+| **Sound** | Remove background noise and even out the voice, sound effects (whoosh, pop, ding), music that goes quieter while someone speaks, Reels/TikTok loudness |
 | **Text** | Nepali and English captions with correct letters, highlight words, box, entrances |
-| **Auto promo** | Pick raw videos and get a finished edit: best moments, light fix, script, captions, voice, music, logo, frames |
+| **Auto promo** | Pick raw videos and a type of video, and get a finished edit in HOOK > Problem > Curiosity > Education > Proof > Benefit > CTA order. **Interview** (no voice-over): umm, long pauses and repeats are cut out, the best sentences are put in order, and captions follow the speech. **Training, Offers, Services**: a Nepali voice-over with feeling reads the script. Every type gets light fix, clean sound, sound effects, music, logo, phone and address, and frames. |
 | **Voice** | ElevenLabs with your own voice, or the free Microsoft Nepali voices |
 | **Brand** | Logo on every frame, matching opening and closing frames, post text |
 | **Links** | Bring in a file from Google Drive, Dropbox or a direct link, and keep your own list of links |
@@ -28,7 +29,9 @@ It replaces the old *Mayas Auto Promo* app and keeps all of its features. On fir
 Space: play. S: split. Delete: remove. Ctrl or Cmd with Z, C, V, D: undo, copy, paste, duplicate. Arrow keys: one frame, with Shift one second.
 
 ### What needs the internet
-Making a new voice line, bringing in a link, and updates. Everything else works offline.
+Making a new voice line, reading the words of an interview (speech to text), bringing in a link, and updates. Everything else works offline.
+
+**Interviews and privacy:** to find the words, MediaVideo sends the *sound* of the interview (not the picture) to ElevenLabs, with your own API key. The answer is kept on your computer, so the same video is never sent twice. Only use it for interviews where the person agreed to this. Without a key, only the pauses are cut and no captions are made.
 
 ## Claude does the final touch-up
 Claude Desktop can check a video, look at it, correct it and make the finished file. MediaVideo does all the video work on your computer.

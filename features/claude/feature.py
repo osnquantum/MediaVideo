@@ -230,7 +230,9 @@ def register(api):
                 if v.get("type") not in render.TRANSITIONS:
                     raise ValueError(f"trans.type must be one of: {', '.join(render.TRANSITIONS)}.")
                 c[k] = None if v["type"] == "none" else {"type": v["type"], "dur": number("trans.dur", v.get("dur", 0.35), 0.1, 1.5)}
-            elif k in ("sharpen", "noLogo") and track in ("video", "overlay") and isinstance(v, bool):
+            elif k in ("sharpen", "noLogo", "enhance") and track in ("video", "overlay") and isinstance(v, bool):
+                c[k] = v
+            elif k == "clean" and track in ("video", "overlay", "voice") and isinstance(v, bool):
                 c[k] = v
             else:
                 raise ValueError(f"\"{k}\" cannot be changed on a {track} clip.")
@@ -250,7 +252,7 @@ def register(api):
             was = before.get(c["id"])
             if c["track"] == "music" and was and abs(was[0] + was[1] - old_end) < 0.3:
                 c["dur"] = round(max(0.5, t - c["start"]), 3)
-            if c["track"] not in ("text", "overlay", "voice") or not was or was[0] != c["start"]:
+            if c["track"] not in ("text", "overlay", "voice", "sfx") or not was or was[0] != c["start"]:
                 continue
             for k, (s, d, track) in before.items():
                 if track == "video" and s - 0.02 <= was[0] < s + d - 0.02:

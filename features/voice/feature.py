@@ -6,9 +6,10 @@ import os
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from mediavideo.text import strip_tags
-from mediavideo.util import data_dir, probe
+from mediavideo.util import NOWIN, data_dir, ffmpeg, probe, read_json, write_json
 
 VOICES = ["ne-NP-HemkalaNeural", "ne-NP-SagarNeural"]
 
@@ -109,5 +110,53 @@ def register(api):
             return {"media": it["id"], "dur": it["dur"], "note": it["note"]}
         return {"job": api.job("Voice", work).id}
 
+    def transcribe(path, verbatim=False):
+        """Words with times from the speech in a video (ElevenLabs speech-to-text, Nepali).
+        Only the sound is sent, as a small file. The answer is kept, so the same video is never sent twice."""
+        import subprocess
+        import uuid
+        s = api.settings()
+        key = str(s["key"] or "").strip()
+        if not key:
+            raise RuntimeError("Speech to text needs your ElevenLabs API key (Voice settings).")
+        src = Path(path)
+        st = src.stat()
+        model = str(s.get("stt_model") or "scribe_v2")
+        out = cache("stt", src.name, st.st_size, st.st_mtime_ns, model, verbatim).with_suffix(".json")
+        old = read_json(out, None)
+        if old and isinstance(old.get("words"), list):
+            return old
+        snd = out.with_suffix(f".{os.getpid()}.mp3")
+        r = subprocess.run([ffmpeg(), "-y", "-v", "error", "-nostdin", "-i", str(src), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(snd)],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, errors="replace", creationflags=NOWIN)
+        if r.returncode or not snd.exists():
+            raise RuntimeError("This video has no sound that can be read.")
+        try:
+            b = uuid.uuid4().hex
+            fields = {"model_id": model, "language_code": str(s.get("stt_language") or "ne"), "timestamps_granularity": "word",
+                      "tag_audio_events": "false", "no_verbatim": "false" if verbatim else "true"}
+            body = b"".join(f"--{b}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode() for k, v in fields.items())
+            body += (f"--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\n".encode()
+                     + snd.read_bytes() + f"\r\n--{b}--\r\n".encode())
+            req = urllib.request.Request("https://api.elevenlabs.io/v1/speech-to-text", data=body, method="POST",
+                                         headers={"xi-api-key": key, "Content-Type": f"multipart/form-data; boundary={b}", "Accept": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=600) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                why = {401: "the API key is wrong or not allowed", 402: "your plan or credits do not cover speech to text",
+                       422: "the sound or settings were not accepted", 429: "too many requests, wait a little"}.get(e.code, f"error {e.code}")
+                raise RuntimeError(f"ElevenLabs speech to text: {why}.")
+            except OSError as e:
+                raise RuntimeError(f"ElevenLabs could not be reached ({getattr(e, 'reason', e)}).")
+        finally:
+            snd.unlink(missing_ok=True)
+        words = [{"text": w.get("text", ""), "start": float(w.get("start") or 0), "end": float(w.get("end") or 0), "type": w.get("type", "word")}
+                 for w in data.get("words") or []]
+        res = {"text": data.get("text", ""), "language": data.get("language_code", ""), "words": words}
+        write_json(out, res)
+        return res
+
     api.service("voice.speak", speak)
+    api.service("voice.transcribe", transcribe)
     api.route("speak", run_job)

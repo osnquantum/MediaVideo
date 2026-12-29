@@ -2,7 +2,7 @@
 import {h, icon, clamp, fmtTime} from './lib.js';
 import {transLen} from './preview.js';
 
-export const TRACKS = [['text', 'Text', 'var(--text-clip)'], ['overlay', 'Overlay', 'var(--overlay-clip)'], ['video', 'Main video', 'var(--video-clip)'], ['voice', 'Voice', 'var(--voice-clip)'], ['music', 'Music', 'var(--music-clip)']];
+export const TRACKS = [['text', 'Text', 'var(--text-clip)'], ['overlay', 'Overlay', 'var(--overlay-clip)'], ['video', 'Main video', 'var(--video-clip)'], ['voice', 'Voice', 'var(--voice-clip)'], ['sfx', 'Effects', 'var(--sfx-clip)'], ['music', 'Music', 'var(--music-clip)']];
 const HEAD = 118;
 
 export class Timeline {
@@ -42,12 +42,12 @@ export class Timeline {
     const name = c.track === 'text' ? (c.text || '').replace(/[*/]/g, ' ') : m ? m.name : 'Missing file';
     const el = h('div.clip' + (this.app.selected.has(c.id) ? '.on' : '') + (!m && c.track !== 'text' || m && m.missing ? '.bad' : ''), {'data-id': c.id, tabIndex: 0, 'aria-label': `${name}, ${fmtTime(c.start)} to ${fmtTime(c.start + c.dur)}`,
       style: {left: c.start * this.pps + 'px', width: w + 'px'}, onpointerdown: e => this.down(e, c), onfocus: () => {}, onkeydown: e => { if (e.key === 'Enter') this.app.pick(c.id); }});
-    if (m && m.strip && c.track !== 'voice') {
+    if (m && m.strip && !['voice', 'sfx'].includes(c.track)) {
       const hh = c.track === 'video' ? 56 : 38, fw = hh * (m.w / m.h || .56), sp = c.speed || 1, box = h('div.pic', {style: 'overflow:hidden'});
       for (let x = 0; x < w && x < 6000; x += fw) { const i = clamp(Math.floor(((c.in || 0) + (x / this.pps) * sp) / m.dur * m.strip_n), 0, m.strip_n - 1); box.append(h('div', {style: {position: 'absolute', left: x + 'px', top: 0, width: fw + 1 + 'px', height: '100%', backgroundImage: `url(/media/${m.id}/strip)`, backgroundSize: `${fw * m.strip_n}px ${hh}px`, backgroundPosition: `${-i * fw}px 0`}})); }
       el.append(box);
     } else if (m && m.kind === 'image') el.append(h('div.pic', {style: {background: `url(/media/${m.id}/file) left/auto 100% repeat-x`}}));
-    if (m && m.wave && ['voice', 'music'].includes(c.track)) {
+    if (m && m.wave && ['voice', 'sfx', 'music'].includes(c.track)) {
       const full = m.dur / (c.speed || 1) * this.pps;
       el.append(h('div.wav', {style: {backgroundImage: `url(/media/${m.id}/wave)`, backgroundSize: `${full}px 100%`, backgroundRepeat: c.loop ? 'repeat-x' : 'no-repeat', backgroundPosition: `${-(c.in || 0) / (c.speed || 1) * this.pps}px 0`}}));
     }
