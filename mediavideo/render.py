@@ -32,6 +32,8 @@ MOTIONS = {"none": "None", "gentle": "Gentle zoom", "zoomin": "Slow zoom in", "z
 TEXT_ANIMS = {"fade": "Fade", "up": "Slide up", "pop": "Pop", "none": "None"}
 LOGO_POS = ["top_center", "top_left", "top_right", "bottom_center"]
 CURVE = 0.21          # how far the curve wipe bends, as a part of the width
+# background noise out, voice clear: hum and rumble below 80 Hz, hiss above 12 kHz, steady noise (fan, AC, traffic), even level
+CLEAN = "highpass=f=80,lowpass=f=12000,afftdn=nr=12:nf=-30:tn=1,dynaudnorm=f=200:g=11:p=0.9:m=8"
 
 
 def logo_file(on_white=False):
@@ -341,7 +343,7 @@ def render(p, lib, out_path, job=None, quality="normal", lo=0.0, hi=1.0):
     fc.append(f"[{cur}]format=yuv420p[vout]")
 
     # ---- sound ----
-    groups = {"speech": [], "music": []}
+    groups = {"speech": [], "music": [], "fx": []}
     quiet = {k for k, v in (p.get("tracks") or {}).items() if v.get("muted")}
     for track, clips in rows.items():
         if track == "text" or track in quiet:
@@ -360,12 +362,14 @@ def render(p, lib, out_path, job=None, quality="normal", lo=0.0, hi=1.0):
                 loop = ["-stream_loop", "-1"] if c.get("loop") else []
                 i = add_input(*loop, "-ss", f"{num(c.get('in'), 0, 0, 1e6):.3f}", "-t", f"{D * speed + 0.1:.3f}", "-i", m["path"])
             fi = max(num(c.get("fadeIn"), 0, 0, 10), trans_len(c) if track == "video" else 0, 0.01)
+            clean = CLEAN + "," if c.get("clean") and track in ("video", "overlay", "voice") else ""
             fo = max(num(c.get("fadeOut"), 0, 0, 10), tail.get(c["id"], 0.0), 0.02)
             ms = int(round(a * 1000))
-            fc.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,{atempo(speed)},"
+            k = sum(len(g) for g in groups.values())
+            fc.append(f"[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,{clean}aformat=sample_fmts=fltp:channel_layouts=stereo,{atempo(speed)},"
                       f"atrim=0:{D:.3f},afade=t=in:st=0:d={fi:.3f},afade=t=out:st={max(0, D - fo):.3f}:d={fo:.3f},"
-                      f"volume={vol:.3f},adelay={ms}|{ms}[s{len(groups['speech']) + len(groups['music'])}]")
-            groups["music" if track == "music" else "speech"].append(f"[s{len(groups['speech']) + len(groups['music'])}]")
+                      f"volume={vol:.3f},adelay={ms}|{ms}[s{k}]")
+            groups["music" if track == "music" else "fx" if track == "sfx" else "speech"].append(f"[s{k}]")
 
     def mixdown(names, label):
         fc.append(f"{''.join(names)}amix=inputs={len(names)}:duration=longest:normalize=0,apad=whole_dur={total:.3f},atrim=0:{total:.3f}[{label}]")
@@ -386,9 +390,16 @@ def render(p, lib, out_path, job=None, quality="normal", lo=0.0, hi=1.0):
         fc.append(("[speech]" if groups["speech"] else "[music]") + "anull[mix]")
     else:
         fc.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{total:.3f}[mix]")
-    any_sound = bool(groups["speech"] or groups["music"])
+    if groups["fx"]:
+        # sound effects come on top and are not made quieter by the voice
+        mixdown(groups["fx"], "fx")
+        fc.append("[mix][fx]amix=inputs=2:duration=first:normalize=0[mixfx]")
+        mix = "mixfx"
+    else:
+        mix = "mix"
+    any_sound = bool(groups["speech"] or groups["music"] or groups["fx"])
     # same loudness as other Reels and TikTok videos
-    fc.append("[mix]" + ("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" if snd.get("level", True) and any_sound else "anull") + "[aout]")
+    fc.append(f"[{mix}]" + ("loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000" if snd.get("level", True) and any_sound else "anull") + "[aout]")
 
     graph = ";\n".join(fc)
     script = work / "graph.txt"
@@ -425,6 +436,8 @@ def color_chain(c):
     blur = num(c.get("blur"), 0, 0, 40)
     if blur > 0:
         parts.append(f"boxblur={blur:.0f}:2")
+    if c.get("enhance"):
+        parts.append("hqdn3d=1.5:1.5:6:6,unsharp=5:5:0.45:3:3:0")    # less grain from phone cameras, a little crisper
     if c.get("sharpen"):
         parts.append("unsharp=5:5:0.5")
     return "".join("," + x for x in parts)

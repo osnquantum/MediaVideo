@@ -103,6 +103,7 @@ def register(api):
         return "\n".join(x for x in (extra, "", s["name"], s["phone"], "", s["hashtags"]) if x is not None).strip()
 
     api.service("brand.frame", make)
+    api.service("brand.info", lambda: dict(api.settings()))
     api.service("brand.post_text", post_text)
     api.route("frame", lambda b: make(b.get("kind"), b.get("format", "9:16")))
     api.route("logo", set_logo)

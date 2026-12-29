@@ -1,6 +1,7 @@
-{"name": "Auto promo", "version": "1.0", "order": 10, "icon": "wand",
- "description": "Pick raw videos and get a finished edit on the timeline: best moments, light fix, Nepali captions, voice, music, logo and frames.",
+{"name": "Auto promo", "version": "1.1", "order": 10, "icon": "wand",
+ "description": "Pick raw videos and get a finished edit: interview (the person's own words, cleaned and arranged) or training, offers and services with a Nepali voice-over. Light fix, clean sound, captions, sound effects, logo, contact and frames.",
  "settings": [
+  {"key": "kind", "label": "Type of video", "type": "choice", "default": "services", "options": [["interview", "Interview (no voice-over)"], ["training", "Training (voice-over)"], ["offers", "Offers (voice-over)"], ["services", "Services (voice-over)"]]},
   {"key": "voice", "label": "Add the voiceover", "type": "bool", "default": true},
   {"key": "frames", "label": "Add opening and closing frames", "type": "bool", "default": true},
   {"key": "music", "label": "Music", "type": "choice", "default": "builtin_music_new_drop", "options": [["builtin_music_new_drop", "New Drop (upbeat)"], ["builtin_music", "Calm"], ["none", "No music"]]},
@@ -15,9 +16,16 @@
   {"key": "saturation", "label": "Colour (%)", "type": "number", "default": 108, "min": 50, "max": 170},
   {"key": "caption_size", "label": "Caption size", "type": "number", "default": 92, "min": 40, "max": 160},
   {"key": "caption_pos", "label": "Caption height (% from top)", "type": "number", "default": 66, "min": 10, "max": 92},
-  {"key": "box", "label": "Caption box darkness (0 = no box)", "type": "number", "default": 0, "min": 0, "max": 255},
+  {"key": "box", "label": "Caption box darkness (0 = no box, 150 = easy to read)", "type": "number", "default": 150, "min": 0, "max": 255},
   {"key": "box_color", "label": "Caption box colour", "type": "color", "default": "#000000"},
   {"key": "text_color", "label": "Caption colour", "type": "color", "default": "#FFFFFF"},
   {"key": "hl_color", "label": "Highlight colour", "type": "color", "default": "#4FCBFF"},
-  {"key": "highlight_words", "label": "Highlight words (comma between)", "type": "text", "default": "छाला, ग्लो, पिम्पल, पिम्पलले, ट्रिटमेन्ट, चम्किलो"}
+  {"key": "highlight_words", "label": "Highlight words (comma between)", "type": "text", "default": "छाला, ग्लो, पिम्पल, पिम्पलले, ट्रिटमेन्ट, चम्किलो"},
+  {"key": "interview_len", "label": "Interview: longest video (seconds)", "type": "number", "default": 60, "min": 15, "max": 180},
+  {"key": "interview_music", "label": "Interview: music volume (%)", "type": "number", "default": 35, "min": 0, "max": 200},
+  {"key": "clean_sound", "label": "Remove background noise from the raw video's sound", "type": "bool", "default": true},
+  {"key": "enhance", "label": "Enhance picture (less grain, crisper)", "type": "bool", "default": true},
+  {"key": "sfx", "label": "Sound effects at transitions, captions and the end", "type": "bool", "default": true},
+  {"key": "sfx_vol", "label": "Sound effect volume (%)", "type": "number", "default": 60, "min": 0, "max": 200},
+  {"key": "contact", "label": "Show phone and address during the CTA", "type": "bool", "default": true}
  ]}

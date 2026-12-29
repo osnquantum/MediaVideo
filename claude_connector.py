@@ -53,8 +53,8 @@ TOOLS = [
 {"do":"set","clip":"<id>","values":{...}}  {"do":"remove","clip":"<id>"}  {"do":"add_text","values":{"text":"...","start":1,"dur":2.5,...}}
 {"do":"add_frame","frame":"open"|"close"}  {"do":"project","values":{"post_text":"...","logo":{"on":true,"pos":"top_center","size":40,"style":"transparent"},"sound":{"duck":true,"level":true}}}
 Values for every clip: start, dur, in (seconds). Video and overlay: fit (cover, blur, contain; overlay also box), scale %, x %, y %, opacity %, gamma % (light in dark areas, 100 = as filmed), bright (-40..40), contrast %, sat %,
-look (none, bright, cool, warm, soft, vivid, bw), motion (none, gentle, zoomin, zoomout, punch), blur, sharpen, noLogo, speed, vol %, fadeIn, fadeOut,
-trans {"type":"none|fade|flash|zoom|slideleft|slideright|slideup|slidedown|wipeleft|wiperight|smoothleft|smoothright|curve","dur":0.35}. Voice and music: speed, vol, fadeIn, fadeOut.
+look (none, bright, cool, warm, soft, vivid, bw), motion (none, gentle, zoomin, zoomout, punch), blur, sharpen, enhance (less grain), noLogo, speed, vol %, clean (remove background noise), fadeIn, fadeOut,
+trans {"type":"none|fade|flash|zoom|slideleft|slideright|slideup|slidedown|wipeleft|wiperight|smoothleft|smoothright|curve","dur":0.35}. Voice, sound effects (track sfx) and music: speed, vol, fadeIn, fadeOut; voice also clean.
 Text: text, ypos (% from top, middle of the text), x, anim (fade, up, pop, none), style {"size","color","hl","box","boxAlpha" 0-255,"shadow"}.
 Main clips stay next to each other and text and voice follow their clip, unless close_gaps is false.""",
          {"project": ID, "changes": {"type": "array", "items": {"type": "object"}, "minItems": 1, "maxItems": 100}, "close_gaps": {"type": "boolean"}}, ["project", "changes"]),

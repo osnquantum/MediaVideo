@@ -71,7 +71,8 @@ class Library:
 
     def _builtin(self):
         """Logo and music that come with MediaVideo. An update can add more."""
-        names = {"logo.png": "Logo (for video)", "logo_on_white.png": "Logo (for white background)", "music.m4a": "Music: calm", "music_new_drop.m4a": "Music: New Drop"}
+        names = {"logo.png": "Logo (for video)", "logo_on_white.png": "Logo (for white background)", "music.m4a": "Music: calm", "music_new_drop.m4a": "Music: New Drop",
+                 "sfx_whoosh.m4a": "Effect: whoosh", "sfx_pop.m4a": "Effect: pop", "sfx_ding.m4a": "Effect: ding (end)"}
         with self.lock:
             for f in sorted(ASSETS.iterdir()):
                 if f.suffix.lower() in AUDIO_EXT | IMAGE_EXT:

@@ -1,12 +1,16 @@
-{"name": "Voice", "version": "1.0", "order": 30, "icon": "mic",
- "description": "Nepali voiceover from ElevenLabs (your own voice) or the free Microsoft voices.",
- "settings": [
-  {"key": "engine", "label": "Voice maker", "type": "choice", "default": "auto", "options": [["auto", "Automatic (ElevenLabs if a key is saved)"], ["elevenlabs", "ElevenLabs"], ["microsoft", "Microsoft (free)"]]},
+{"name": "Voice", "version": "1.0", "order": 30, "icon": "mic", "description": "Nepali voiceover from ElevenLabs (your own voice) or the free Microsoft voices, and Nepali speech to text for captions and cutting.", "settings": [
+  {"key": "engine", "label": "Voice maker", "type": "choice", "default": "auto", "options": [["auto", "Automatic (ElevenLabs if a key is saved)"], ["elevenlabs", "ElevenLabs"], ["microsoft", "Microsoft (free)"]]
+},
   {"key": "key", "label": "ElevenLabs API key", "type": "secret", "default": "", "help": "elevenlabs.io > Profile > API Keys. It stays on this computer."},
   {"key": "voice_id", "label": "ElevenLabs voice ID", "type": "text", "default": "WeK8ylKjTV2trMlayizC", "help": "Srikant is already filled in."},
   {"key": "model", "label": "ElevenLabs model", "type": "text", "default": "eleven_v3"},
-  {"key": "stability", "label": "ElevenLabs style", "type": "choice", "default": "0.5", "options": [["0.0", "Most emotion"], ["0.5", "Natural"], ["1.0", "Steady"]]},
-  {"key": "ms_voice", "label": "Microsoft voice", "type": "choice", "default": "ne-NP-SagarNeural", "options": [["ne-NP-HemkalaNeural", "Hemkala (female)"], ["ne-NP-SagarNeural", "Sagar (male)"]]},
+  {"key": "stability", "label": "ElevenLabs style", "type": "choice", "default": "0.5", "options": [["0.0", "Most emotion"], ["0.5", "Natural"], ["1.0", "Steady"]]
+},
+  {"key": "ms_voice", "label": "Microsoft voice", "type": "choice", "default": "ne-NP-SagarNeural", "options": [["ne-NP-HemkalaNeural", "Hemkala (female)"], ["ne-NP-SagarNeural", "Sagar (male)"]]
+},
   {"key": "speed", "label": "Microsoft voice speed (%)", "type": "number", "default": 0, "min": -40, "max": 40},
-  {"key": "fallback", "label": "Use the Microsoft voice if ElevenLabs does not answer", "type": "bool", "default": true}
- ]}
+  {"key": "fallback", "label": "Use the Microsoft voice if ElevenLabs does not answer", "type": "bool", "default": true},
+  {"key": "stt_model", "label": "Speech to text model", "type": "text", "default": "scribe_v2", "help": "Used for interviews: finds the words, removes umm and repeats, makes captions."},
+  {"key": "stt_language", "label": "Speech language", "type": "choice", "default": "ne", "options": [["ne", "Nepali"], ["en", "English"], ["hi", "Hindi"]]
+}]
+}

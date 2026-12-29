@@ -60,7 +60,7 @@ export class Preview {
   make(c, m) {
     const e = {id: c.id, media: c.media, fit: null};
     if (m && m.kind !== 'image' && c.track !== 'text') {
-      e.v = document.createElement(m.kind === 'video' && c.track !== 'voice' && c.track !== 'music' ? 'video' : 'audio');
+      e.v = document.createElement(m.kind === 'video' && !['voice', 'sfx', 'music'].includes(c.track) ? 'video' : 'audio');
       e.v.preload = 'auto'; e.v.playsInline = true; e.v.src = `/media/${c.media}/${m.kind === 'video' ? 'proxy' : 'file'}`; e.v.disableRemotePlayback = true;
     }
     if (c.track === 'text') e.pic = h('img', {alt: '', draggable: false});
