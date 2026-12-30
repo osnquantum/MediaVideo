@@ -1,2 +1,2 @@
 """MediaVideo: a video editor that runs on your own computer and opens in the browser."""
-__version__ = "1.4.0"
+__version__ = "1.4.1"
