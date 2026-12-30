@@ -144,9 +144,22 @@ def register(api):
                 with urllib.request.urlopen(req, timeout=600) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
-                why = {401: "the API key is wrong or not allowed", 402: "your plan or credits do not cover speech to text",
-                       422: "the sound or settings were not accepted", 429: "too many requests, wait a little"}.get(e.code, f"error {e.code}")
-                raise RuntimeError(f"ElevenLabs speech to text: {why}.")
+                said = ""
+                try:
+                    d = json.loads(e.read().decode("utf-8", "replace")).get("detail")
+                    said = (d.get("status", "") + " " + d.get("message", "")) if isinstance(d, dict) else str(d or "")
+                except Exception:
+                    pass
+                low = said.lower()
+                if "permission" in low:
+                    why = ("your API key is not allowed to use Speech to Text. On elevenlabs.io open Developers > API Keys, "
+                           "edit the key and set Speech to Text to Access (or make a new key with it on)")
+                elif e.code == 402 or "quota" in low or "credit" in low:
+                    why = "your plan or credits do not cover speech to text. Check Subscription on elevenlabs.io"
+                else:
+                    why = {401: "the API key is wrong. Copy it again from elevenlabs.io (Developers > API Keys)",
+                           422: "the sound or settings were not accepted", 429: "too many requests, wait a little"}.get(e.code, f"error {e.code}")
+                raise RuntimeError(f"ElevenLabs speech to text: {why}." + (f" (ElevenLabs says: {said.strip()[:160]})" if said.strip() else ""))
             except OSError as e:
                 raise RuntimeError(f"ElevenLabs could not be reached ({getattr(e, 'reason', e)}).")
         finally:
